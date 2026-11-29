@@ -44,7 +44,7 @@ before committing and pushing to `velbentZ/dev-forge`.
 
 ## Phase 3 — Time/Color/Text, AI Helper & Final Release
 
-- [ ] **M5: Module 4 — Time, Color & Text (`src/modules/time-color-text/`)**
+- [x] **M5: Module 4 — Time, Color & Text (`src/modules/time-color-text/`)**
   - `timestamp-converter`: Unix seconds/ms <-> ISO 8601 / RFC 2822 / multi-timezone converter + live clock + clipboard auto-detect
   - `color-converter`: HEX / RGB / HSL bidirectional converter, swatch preview, WCAG 2.1 AA/AAA contrast ratio checker, clipboard auto-detect
   - `text-diff-case`: Line-level text diff viewer + naming convention converter (`camelCase`, `PascalCase`, `snake_case`, `SCREAMING_SNAKE_CASE`, `kebab-case`, `dot.case`, `Title Case`)

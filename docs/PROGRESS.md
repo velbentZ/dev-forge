@@ -3,17 +3,18 @@
 > Checkpoint log for seamless cross-session continuation.
 
 ## Current Status
-- **Phase**: Phase 2 Complete -> Ready for **Phase 3 (M5, M6 & M7)**
+- **Phase**: Phase 3 in progress — **M5 Complete**, next **M6 (AI Helper Sidebar)** & **M7 (Final Audit & Release)**
 - **Repository**: `https://github.com/velbentZ/dev-forge` (`origin/main`)
 - **Verification Gate**: `npm run typecheck && npm test && npm run build` — **ALL GREEN**
-- **Test Status**: 12 test files, 179 tests passing (Vitest + Testing Library)
+- **Test Status**: 15 test files, 222 tests passing (Vitest + Testing Library)
 
 ## Completed Milestones
 - [x] **M0: Project Scaffolding, Docs & GitHub Init** (`b93bd18`) — Vite 6 + React 19 + TypeScript + Tailwind CSS v4 + Vitest + Testing Library + `AGENTS.md` + `docs/{ARCHITECTURE,PLAN,PROGRESS}.md` + GitHub repo `velbentZ/dev-forge`.
 - [x] **M1: Core Framework & Plugin Registry (`src/core/`)** (`b93bd18`) — `ToolRegistry`, fuzzy search (`searchTools`), clipboard auto-detection (`detectClipboardTools`), LocalStorage persistence (`favorites`, `recents`, `sidebar-collapsed`), `<meta name="color-scheme">` theme manager (`light-dark()` + cross-tab `storage` sync), `AppShell`, `Sidebar`, native `<dialog closedby="any">` `Cmd+K` `CommandPalette`, `HomeDashboard`, `CopyButton`.
 - [x] **M2: Module 1 — JSON Workbench (`src/modules/json-tools/`)** (`edea0b6`) — Pure TS engines (`engine.ts`, `diffEngine.ts`, `jsonPathEngine.ts`, 75 unit tests via `gpt-6.2-sol`) + UI (`Component.tsx`, `FormatTab.tsx`, `DiffTab.tsx`, `JsonPathTab.tsx`, `Component.test.tsx`), registered in `src/modules/index.ts`.
 - [x] **M3: Module 2 — Encoding & Security (`src/modules/encoding-security/`)** (`b01fd15`) — Pure TS engines (`jwtEngine.ts`, `base64UrlEngine.ts`, `hashEngine.ts`, `idEngine.ts`) + UI (`JwtInspector.tsx`, `Base64UrlTool.tsx`, `UrlQueryInspector.tsx`, `HashGenerator.tsx`, `IdGenerator.tsx`) + unit & component tests (18 tests), all 4 plugins registered in `src/modules/index.ts`.
-- [x] **M4: Module 3 — Regex & Cron (`src/modules/regex-cron/`)** — Pure TS engines (`regexEngine.ts`, `regexPresets.ts`, plus `cronEngine.ts` & `cronDescribe.ts` + 66 unit tests via `gpt-6.2-sol`) + UI (`RegexTester.tsx`, `RegexMatchesTable.tsx`, `CronParser.tsx`, `Component.test.tsx`), both plugins registered in `src/modules/index.ts` (71 new tests total).
+- [x] **M4: Module 3 — Regex & Cron (`src/modules/regex-cron/`)** (`fa29c16`) — Pure TS engines (`regexEngine.ts`, `regexPresets.ts`, plus `cronEngine.ts` & `cronDescribe.ts` + 66 unit tests via `gpt-6.2-sol`) + UI (`RegexTester.tsx`, `RegexMatchesTable.tsx`, `CronParser.tsx`, `Component.test.tsx`), both plugins registered in `src/modules/index.ts` (71 new tests total).
+- [x] **M5: Module 4 — Time, Color & Text (`src/modules/time-color-text/`)** — Pure TS engines (`timestampEngine.ts`, `colorEngine.ts`, plus LCS `textDiffEngine.ts` & `caseEngine.ts` + 28 unit tests via `gpt-6.2-sol`) + UI (`TimestampConverter.tsx`, `ColorConverter.tsx`, `WcagContrastPanel.tsx`, `TextDiffCase.tsx`, `TextDiffTab.tsx`, `CaseConverterTab.tsx`, `Component.test.tsx`), all 3 plugins registered in `src/modules/index.ts` (43 new tests total).
 
 ## Key Conventions to Preserve
 - **Plugin registration**: Export `ToolPlugin` from each module and append to `registeredPlugins` in `src/modules/index.ts`.
