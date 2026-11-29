@@ -50,10 +50,38 @@ export function diffJsonValues(left: unknown, right: unknown): { entries: JsonDi
   return { entries, summary };
 }
 
+const MAX_DIFF_DEPTH = 500;
+
 export function diffJsonStrings(leftInput: string, rightInput: string): JsonDiffResult | JsonDiffError {
   const left = parseJsonWithLocation(leftInput);
   if (!left.ok) return { ok: false, side: 'left', error: left.error };
+  if (left.stats.maxDepth > MAX_DIFF_DEPTH) {
+    return {
+      ok: false,
+      side: 'left',
+      error: {
+        message: `左侧 JSON 嵌套层级过深（${left.stats.maxDepth} 层，超出安全上限 ${MAX_DIFF_DEPTH} 层）`,
+        line: 1,
+        column: 1,
+        offset: 0,
+        snippet: '',
+      },
+    };
+  }
   const right = parseJsonWithLocation(rightInput);
   if (!right.ok) return { ok: false, side: 'right', error: right.error };
+  if (right.stats.maxDepth > MAX_DIFF_DEPTH) {
+    return {
+      ok: false,
+      side: 'right',
+      error: {
+        message: `右侧 JSON 嵌套层级过深（${right.stats.maxDepth} 层，超出安全上限 ${MAX_DIFF_DEPTH} 层）`,
+        line: 1,
+        column: 1,
+        offset: 0,
+        snippet: '',
+      },
+    };
+  }
   return { ok: true, ...diffJsonValues(left.value, right.value) };
 }

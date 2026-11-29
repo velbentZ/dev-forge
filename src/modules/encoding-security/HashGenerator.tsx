@@ -5,6 +5,7 @@ import {
   compareHashes,
   computeAllHashes,
   computeHmacSha256,
+  inferHashAlgorithmByHex,
   type HashAlgorithm,
   type HashDigest,
   type HmacResult,
@@ -13,7 +14,12 @@ import {
 type OutputEncoding = 'hex' | 'hexUpper' | 'base64';
 
 export function HashGenerator({ initialInput }: ToolComponentProps) {
-  const [input, setInput] = useState<string>(initialInput ?? 'DevForge');
+  const initialDigestAlg = initialInput
+    ? inferHashAlgorithmByHex(initialInput)
+    : null;
+  const [input, setInput] = useState<string>(
+    initialInput && !initialDigestAlg ? initialInput : 'DevForge',
+  );
   const [encoding, setEncoding] = useState<OutputEncoding>('hex');
   const [digests, setDigests] = useState<HashDigest[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -23,12 +29,22 @@ export function HashGenerator({ initialInput }: ToolComponentProps) {
   const [hmacResult, setHmacResult] = useState<HmacResult | null>(null);
 
   // Compare state
-  const [compareTarget, setCompareTarget] = useState('');
-  const [compareAlg, setCompareAlg] = useState<HashAlgorithm | 'HMAC-SHA256'>('SHA-256');
+  const [compareTarget, setCompareTarget] = useState(
+    initialDigestAlg && initialInput ? initialInput.trim() : '',
+  );
+  const [compareAlg, setCompareAlg] = useState<HashAlgorithm | 'HMAC-SHA256'>(
+    initialDigestAlg ?? 'SHA-256',
+  );
 
   useEffect(() => {
     if (initialInput !== undefined) {
-      setInput(initialInput);
+      const detectedAlg = inferHashAlgorithmByHex(initialInput);
+      if (detectedAlg) {
+        setCompareTarget(initialInput.trim());
+        setCompareAlg(detectedAlg);
+      } else {
+        setInput(initialInput);
+      }
     }
   }, [initialInput]);
 

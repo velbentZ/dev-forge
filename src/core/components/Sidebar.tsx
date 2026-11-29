@@ -108,11 +108,15 @@ export function Sidebar({
         <button
           type="button"
           onClick={() => onSelectTool(null)}
+          aria-label="DevForge 返回工作台首页"
           className="flex min-w-0 items-center gap-2.5 text-left cursor-pointer"
         >
           <span
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-white font-bold text-xs shadow-sm"
-            style={{ backgroundColor: 'var(--accent)' }}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-bold text-xs shadow-sm"
+            style={{
+              backgroundColor: 'var(--accent-solid-bg)',
+              color: 'var(--accent-solid-fg)',
+            }}
           >
             <Wrench className="h-4 w-4" />
           </span>

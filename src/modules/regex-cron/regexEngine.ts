@@ -107,10 +107,11 @@ export function executeRegex(
         namedGroups,
       });
 
-      // Prevent infinite loop on zero-length matches
+      // Prevent infinite loop on zero-length matches (advance by full code point in Unicode mode)
       if (fullMatch.length === 0) {
         if (regex.lastIndex >= testText.length) break;
-        regex.lastIndex += 1;
+        const cp = regex.unicode ? testText.codePointAt(regex.lastIndex) : undefined;
+        regex.lastIndex += cp !== undefined && cp > 0xffff ? 2 : 1;
       }
     }
   } else {

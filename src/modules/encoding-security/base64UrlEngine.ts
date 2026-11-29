@@ -278,52 +278,75 @@ export function parseUrlAndQuery(input: string): ParsedUrlResult | null {
   return null;
 }
 
+const HEX_DIGEST_LENGTHS = new Set([32, 40, 64, 96, 128]);
+
+function isMostlyPrintable(output: string): boolean {
+  if (!output.length) return false;
+  let printable = 0;
+  for (let i = 0; i < output.length; i += 1) {
+    const code = output.charCodeAt(i);
+    if (code === 9 || code === 10 || code === 13 || code >= 32) {
+      printable += 1;
+    }
+  }
+  return printable / output.length >= 0.9;
+}
+
 export function detectBase64OrUrlClipboard(text: string): ClipboardMatch | null {
   const trimmed = text.trim();
-  if (!trimmed || trimmed.length < 4) return null;
+  if (!trimmed || trimmed.length < 4 || /[\r\n]/.test(trimmed)) return null;
 
-  // Percent-encoded URL or URL with query parameters
-  if (/^https?:\/\/\S+/.test(trimmed)) {
-    const hasPercent = /%[0-9A-Fa-f]{2}/.test(trimmed);
-    const hasQuery = trimmed.includes('?') && trimmed.includes('=');
-    if (hasPercent || hasQuery) {
-      return {
-        score: hasPercent ? 82 : 74,
-        reason: hasPercent
-          ? '检测到包含百分号转义的 URL，可解码并拆解 Query 参数'
-          : '检测到含 Query 参数的 URL，可拆解参数列表',
-      };
+  // Exclude JSON objects/arrays from URL/percent-encoding false positives
+  if (/^[\[{]/.test(trimmed)) return null;
+
+  // Validate full HTTP(S) URLs using native URL parser (ignore fragment when checking query)
+  if (/^https?:\/\/\S+$/i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      const hasPercent = /%[0-9A-Fa-f]{2}/.test(trimmed);
+      const hasQuery = parsed.search.length > 1 && parsed.search.includes('=');
+      if (hasPercent || hasQuery) {
+        return {
+          score: hasPercent ? 82 : 74,
+          reason: hasPercent
+            ? '检测到包含百分号转义的 URL，可解码并拆解 Query 参数'
+            : '检测到含 Query 参数的 URL，可拆解参数列表',
+        };
+      }
+    } catch {
+      return null;
     }
   }
 
-  if (/%[0-9A-Fa-f]{2}/.test(trimmed) && !/\s/.test(trimmed)) {
+  // Standalone percent-encoded text (must not contain whitespace or JSON quotes/braces)
+  if (/%[0-9A-Fa-f]{2}/.test(trimmed) && !/[\s"{}]/.test(trimmed)) {
     return {
       score: 76,
       reason: '检测到 URL 百分号编码文本，可进行解码',
     };
   }
 
-  // Pure Base64 (exclude JWTs with dots and very short words)
+  // Pure Base64 (padded >= 8 chars or unpadded >= 16 chars; exclude dots, UUIDs, and hex digests)
   if (
-    trimmed.length >= 16 &&
-    trimmed.length % 4 === 0 &&
     !trimmed.includes('.') &&
-    /^[A-Za-z0-9+/]+={0,2}$/.test(trimmed) &&
-    (/[+/=]/.test(trimmed) || trimmed.length >= 24)
+    !(HEX_DIGEST_LENGTHS.has(trimmed.length) && /^[0-9a-fA-F]+$/.test(trimmed))
   ) {
-    const decoded = decodeBase64ToUtf8(trimmed);
-    if (decoded.ok && decoded.output.length > 0) {
-      // Ensure mostly printable characters
-      let printable = 0;
-      for (let i = 0; i < decoded.output.length; i += 1) {
-        const code = decoded.output.charCodeAt(i);
-        if (code === 9 || code === 10 || code === 13 || code >= 32) {
-          printable += 1;
-        }
-      }
-      if (printable / decoded.output.length >= 0.9) {
+    const isPaddedStandard =
+      trimmed.length >= 8 &&
+      trimmed.length % 4 === 0 &&
+      /^[A-Za-z0-9+/]+={1,2}$/.test(trimmed);
+    const isLongBase64 =
+      trimmed.length >= 16 &&
+      /^[A-Za-z0-9+/_-]+={0,2}$/.test(trimmed) &&
+      trimmed.length % 4 !== 1 &&
+      (/[+/_=-]/.test(trimmed) || trimmed.length >= 24);
+
+    if (isPaddedStandard || isLongBase64) {
+      const urlSafe = /[-_]/.test(trimmed) && !/[+/]/.test(trimmed);
+      const decoded = decodeBase64ToUtf8(trimmed, { urlSafe });
+      if (decoded.ok && isMostlyPrintable(decoded.output)) {
         return {
-          score: 72,
+          score: isPaddedStandard ? 78 : 72,
           reason: '检测到 Base64 编码内容，可解码为 UTF-8 文本',
         };
       }

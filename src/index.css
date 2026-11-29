@@ -36,6 +36,10 @@
   --accent-dark: #fb923c;
   --accent-soft-light: #ffedd5;
   --accent-soft-dark: #3b1d0d;
+  --accent-solid-bg-light: #c2410c;
+  --accent-solid-bg-dark: #fb923c;
+  --accent-solid-fg-light: #ffffff;
+  --accent-solid-fg-dark: #0f172a;
 
   --success-light: #15803d;
   --success-dark: #4ade80;
@@ -61,6 +65,8 @@
   --border-strong: var(--border-strong-light);
   --accent: var(--accent-light);
   --accent-soft: var(--accent-soft-light);
+  --accent-solid-bg: var(--accent-solid-bg-light);
+  --accent-solid-fg: var(--accent-solid-fg-light);
   --success: var(--success-light);
   --warning: var(--warning-light);
   --danger: var(--danger-light);
@@ -79,6 +85,8 @@
     --border-strong: var(--border-strong-dark);
     --accent: var(--accent-dark);
     --accent-soft: var(--accent-soft-dark);
+    --accent-solid-bg: var(--accent-solid-bg-dark);
+    --accent-solid-fg: var(--accent-solid-fg-dark);
     --success: var(--success-dark);
     --warning: var(--warning-dark);
     --danger: var(--danger-dark);
@@ -98,6 +106,8 @@
     --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
     --accent: light-dark(var(--accent-light), var(--accent-dark));
     --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+    --accent-solid-bg: light-dark(var(--accent-solid-bg-light), var(--accent-solid-bg-dark));
+    --accent-solid-fg: light-dark(var(--accent-solid-fg-light), var(--accent-solid-fg-dark));
     --success: light-dark(var(--success-light), var(--success-dark));
     --warning: light-dark(var(--warning-light), var(--warning-dark));
     --danger: light-dark(var(--danger-light), var(--danger-dark));
@@ -157,4 +167,9 @@ dialog.df-dialog {
 dialog.df-dialog::backdrop {
   background-color: rgb(2 6 23 / 0.6);
   backdrop-filter: blur(4px);
+}
+
+:is(button, input, textarea, select, a, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Sparkles, Trash2 } from 'lucide-react';
 import { CopyButton } from '../../core';
 import { convertAllCases, tokenizeIdentifier } from './caseEngine';
@@ -18,6 +18,12 @@ export function CaseConverterTab({ initialText }: CaseConverterTabProps) {
   const [input, setInput] = useState(
     () => initialText?.trim() || 'userProfileImageUrl',
   );
+
+  useEffect(() => {
+    if (initialText !== undefined && initialText.trim()) {
+      setInput(initialText.trim());
+    }
+  }, [initialText]);
 
   const items = useMemo(() => convertAllCases(input), [input]);
   const firstLineTokens = useMemo(() => {

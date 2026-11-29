@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -15,6 +15,7 @@ import {
   isAiConfigured,
   loadAiConfig,
   saveAiConfig,
+  subscribeAiConfig,
 } from './aiConfig';
 import { generateAiArtifact } from './aiEngine';
 import { AiSettingsPanel } from './AiSettingsPanel';
@@ -35,6 +36,7 @@ export function AiHelperView({
   onNavigateTool,
   compact = false,
 }: AiHelperViewProps) {
+  const promptId = useId();
   const [mode, setMode] = useState<AiTaskMode>('regex');
   const [prompt, setPrompt] = useState(() => initialInput?.trim() || '');
   const [config, setConfig] = useState<AiProviderConfig>(() => loadAiConfig());
@@ -42,27 +44,60 @@ export function AiHelperView({
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AiGenerationResult | null>(null);
 
+  const abortRef = useRef<AbortController | null>(null);
+  const seqRef = useRef(0);
+
   useEffect(() => {
     if (initialInput !== undefined && initialInput.trim()) {
       setPrompt(initialInput.trim());
     }
   }, [initialInput]);
 
+  // Keep drawer & standalone page synchronized and cancel in-flight requests on credential clear
+  useEffect(() => {
+    return subscribeAiConfig((next) => {
+      setConfig(next);
+      if (!isAiConfigured(next)) {
+        abortRef.current?.abort();
+        abortRef.current = null;
+        seqRef.current += 1;
+        setLoading(false);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort();
+    };
+  }, []);
+
   const modeMeta = getAiTaskModeMeta(mode);
   const configured = isAiConfigured(config);
 
   const handleGenerate = async (overridePrompt?: string) => {
     const activePrompt = (overridePrompt ?? prompt).trim();
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const reqSeq = ++seqRef.current;
+
     setLoading(true);
     try {
       const next = await generateAiArtifact({
         mode,
         prompt: activePrompt,
         config,
+        signal: controller.signal,
       });
-      setResult(next);
+      if (seqRef.current === reqSeq && !controller.signal.aborted) {
+        setResult(next);
+      }
     } finally {
-      setLoading(false);
+      if (seqRef.current === reqSeq) {
+        setLoading(false);
+        abortRef.current = null;
+      }
     }
   };
 
@@ -79,7 +114,6 @@ export function AiHelperView({
           : 'mx-auto max-w-4xl space-y-5 p-5 md:p-6'
       }
     >
-      {/* Header (shown in standalone page mode) */}
       {!compact && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -91,6 +125,7 @@ export function AiHelperView({
           <button
             type="button"
             onClick={() => setShowSettings((prev) => !prev)}
+            aria-expanded={showSettings}
             className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer"
             style={{
               borderColor: showSettings ? 'var(--accent)' : 'var(--border-subtle)',
@@ -104,7 +139,6 @@ export function AiHelperView({
         </div>
       )}
 
-      {/* Status Row + Settings Toggle (compact drawer mode) */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
         <span
           data-testid="ai-engine-status"
@@ -146,7 +180,6 @@ export function AiHelperView({
         )}
       </div>
 
-      {/* Collapsible BYOK Settings */}
       {showSettings && (
         <AiSettingsPanel
           config={config}
@@ -155,7 +188,6 @@ export function AiHelperView({
         />
       )}
 
-      {/* Mode Selector */}
       <div
         role="tablist"
         aria-label="AI 生成任务模式"
@@ -189,17 +221,16 @@ export function AiHelperView({
         })}
       </div>
 
-      {/* Prompt Input */}
       <div className="space-y-2">
         <label
-          htmlFor={compact ? 'df-ai-prompt-drawer' : 'df-ai-prompt-page'}
+          htmlFor={promptId}
           className="block text-xs font-medium"
           style={{ color: 'var(--text-secondary)' }}
         >
           需求描述（{modeMeta.label}）
         </label>
         <textarea
-          id={compact ? 'df-ai-prompt-drawer' : 'df-ai-prompt-page'}
+          id={promptId}
           rows={3}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
@@ -212,7 +243,6 @@ export function AiHelperView({
           }}
         />
 
-        {/* Quick prompts */}
         <div className="flex flex-wrap gap-1.5">
           {modeMeta.quickPrompts.map((sample) => (
             <button
@@ -235,10 +265,11 @@ export function AiHelperView({
           type="button"
           disabled={loading}
           onClick={() => void handleGenerate()}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold text-white cursor-pointer disabled:opacity-60"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl border px-4 py-2 text-xs font-semibold cursor-pointer disabled:opacity-60"
           style={{
-            borderColor: 'var(--accent)',
-            backgroundColor: 'var(--accent)',
+            borderColor: 'var(--accent-solid-bg)',
+            backgroundColor: 'var(--accent-solid-bg)',
+            color: 'var(--accent-solid-fg)',
           }}
         >
           {loading ? (
@@ -255,7 +286,6 @@ export function AiHelperView({
         </button>
       </div>
 
-      {/* Result Card */}
       {result && (
         <section
           data-testid="ai-result-card"

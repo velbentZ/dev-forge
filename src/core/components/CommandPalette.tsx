@@ -35,16 +35,23 @@ export function CommandPalette({
     const dialog = dialogRef.current;
     if (!dialog) return;
 
+    let rafId: number | null = null;
     if (open) {
       setQuery('');
       setActiveIndex(0);
       if (!dialog.open) {
         dialog.showModal();
       }
-      requestAnimationFrame(() => inputRef.current?.focus());
+      rafId = requestAnimationFrame(() => inputRef.current?.focus());
     } else if (dialog.open) {
       dialog.close();
     }
+
+    return () => {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+      }
+    };
   }, [open]);
 
   // Listen to native close/cancel and attach Safari fallback when closedby is unsupported
@@ -124,6 +131,13 @@ export function CommandPalette({
         <input
           ref={inputRef}
           type="text"
+          role="combobox"
+          aria-expanded={open}
+          aria-controls="df-palette-listbox"
+          aria-autocomplete="list"
+          aria-activedescendant={
+            results[activeIndex] ? `df-palette-opt-${results[activeIndex].id}` : undefined
+          }
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -143,7 +157,12 @@ export function CommandPalette({
         </button>
       </div>
 
-      <div className="max-h-80 overflow-y-auto p-2" role="listbox" aria-label="匹配的工具">
+      <div
+        id="df-palette-listbox"
+        className="max-h-80 overflow-y-auto p-2"
+        role="listbox"
+        aria-label="匹配的工具"
+      >
         {results.length === 0 ? (
           <div
             className="py-10 text-center text-sm"
@@ -159,6 +178,7 @@ export function CommandPalette({
             return (
               <button
                 key={tool.id}
+                id={`df-palette-opt-${tool.id}`}
                 type="button"
                 role="option"
                 aria-selected={isActive}

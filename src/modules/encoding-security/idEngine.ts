@@ -285,3 +285,31 @@ export function inspectId(raw: string): IdInspection {
 
   return { type: '未知格式' };
 }
+
+const UUID_HYPHENATED_RE =
+  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+const ULID_RE = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
+
+export function detectIdClipboard(
+  text: string,
+): { score: number; reason: string } | null {
+  const trimmed = text.trim();
+  if (!trimmed || /[\s]/.test(trimmed)) return null;
+
+  if (UUID_HYPHENATED_RE.test(trimmed)) {
+    const info = inspectId(trimmed);
+    return {
+      score: 89,
+      reason: `检测到 ${info.type}，可查看结构与时间戳`,
+    };
+  }
+
+  if (ULID_RE.test(trimmed)) {
+    return {
+      score: 85,
+      reason: '检测到 26 位 ULID，可解析时间戳',
+    };
+  }
+
+  return null;
+}

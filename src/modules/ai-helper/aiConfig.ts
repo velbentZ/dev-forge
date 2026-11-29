@@ -8,6 +8,15 @@ export const DEFAULT_AI_CONFIG: AiProviderConfig = {
   model: '',
 };
 
+type AiConfigListener = (config: AiProviderConfig) => void;
+const listeners = new Set<AiConfigListener>();
+
+function notifyListeners(config: AiProviderConfig): void {
+  for (const listener of listeners) {
+    listener(config);
+  }
+}
+
 function canUseStorage(): boolean {
   try {
     return (
@@ -49,6 +58,7 @@ export function saveAiConfig(config: AiProviderConfig): AiProviderConfig {
       // Ignore storage quota / privacy mode errors
     }
   }
+  notifyListeners(sanitized);
   return sanitized;
 }
 
@@ -60,7 +70,27 @@ export function clearAiConfig(): AiProviderConfig {
       // Ignore storage errors
     }
   }
-  return { ...DEFAULT_AI_CONFIG };
+  const cleared = { ...DEFAULT_AI_CONFIG };
+  notifyListeners(cleared);
+  return cleared;
+}
+
+export function subscribeAiConfig(listener: AiConfigListener): () => void {
+  listeners.add(listener);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === AI_CONFIG_KEY || event.key === null) {
+      listener(loadAiConfig());
+    }
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', onStorage);
+  }
+  return () => {
+    listeners.delete(listener);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('storage', onStorage);
+    }
+  };
 }
 
 export function isAiConfigured(config: AiProviderConfig): boolean {

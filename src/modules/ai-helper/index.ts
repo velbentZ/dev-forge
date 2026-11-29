@@ -15,7 +15,13 @@ export const aiHelperPlugin: ToolPlugin = {
 
 export { AiHelperDrawer, type AiHelperDrawerProps } from './AiHelperDrawer';
 export { AiHelperView } from './AiHelperView';
-export { clearAiConfig, isAiConfigured, loadAiConfig, saveAiConfig } from './aiConfig';
+export {
+  clearAiConfig,
+  isAiConfigured,
+  loadAiConfig,
+  saveAiConfig,
+  subscribeAiConfig,
+} from './aiConfig';
 export { extractCodeFromText, generateAiArtifact } from './aiEngine';
 export { generateOfflineArtifact } from './offlineTemplates';
 export type {

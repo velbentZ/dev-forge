@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Fingerprint, RefreshCw } from 'lucide-react';
 import { CopyButton, type ToolComponentProps } from '../../core';
 import {
@@ -13,12 +13,21 @@ const TYPE_OPTIONS: { id: IdFormatType; label: string; hint: string }[] = [
   { id: 'ulid', label: 'ULID', hint: '26 位 Crockford Base32 排序 ID' },
 ];
 
-export function IdGenerator(_props: ToolComponentProps) {
+export function IdGenerator({ initialInput }: ToolComponentProps) {
   const [idType, setIdType] = useState<IdFormatType>('uuid-v7');
   const [count, setCount] = useState<number>(10);
   const [uppercase, setUppercase] = useState<boolean>(false);
   const [hyphens, setHyphens] = useState<boolean>(true);
   const [seedTick, setSeedTick] = useState<number>(0);
+  const [inspectInput, setInspectInput] = useState<string>(
+    () => initialInput?.trim() ?? '',
+  );
+
+  useEffect(() => {
+    if (initialInput !== undefined && initialInput.trim()) {
+      setInspectInput(initialInput.trim());
+    }
+  }, [initialInput]);
 
   const ids = useMemo(
     () =>
@@ -34,6 +43,7 @@ export function IdGenerator(_props: ToolComponentProps) {
   );
 
   const joinedOutput = ids.join('\n');
+  const inspectedInfo = inspectInput.trim() ? inspectId(inspectInput) : null;
   const sampleInfo = ids[0] ? inspectId(ids[0]) : null;
 
   return (
@@ -142,6 +152,49 @@ export function IdGenerator(_props: ToolComponentProps) {
       </div>
 
       {/* Info strip */}
+      {/* Optional ID Inspector (populated via clipboard detection or manual paste) */}
+      <section
+        className="rounded-xl border p-3.5 space-y-2 text-xs"
+        style={{
+          borderColor: 'var(--border-subtle)',
+          backgroundColor: 'var(--bg-surface)',
+        }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <label
+            htmlFor="df-id-inspect"
+            className="font-semibold"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            UUID / ULID 解析检视
+          </label>
+          {inspectedInfo && (
+            <span
+              data-testid="inspected-id-summary"
+              className="font-mono-code font-medium"
+              style={{ color: 'var(--accent)' }}
+            >
+              {inspectedInfo.type}
+              {inspectedInfo.timestampIso ? ` · ${inspectedInfo.timestampIso}` : ''}
+            </span>
+          )}
+        </div>
+        <input
+          id="df-id-inspect"
+          type="text"
+          value={inspectInput}
+          onChange={(e) => setInspectInput(e.target.value)}
+          spellCheck={false}
+          placeholder="粘贴任意 UUID v4 / UUID v7 / ULID 以解析版本与内嵌时间戳..."
+          className="w-full rounded-lg border px-3 py-2 font-mono-code text-xs outline-none"
+          style={{
+            borderColor: 'var(--border-subtle)',
+            backgroundColor: 'var(--bg-code)',
+            color: 'var(--text-primary)',
+          }}
+        />
+      </section>
+
       {sampleInfo && (
         <div
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs"

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, Sparkles, Trash2 } from 'lucide-react';
 import { CopyButton } from '../../core';
 import { computeLineDiff, formatUnifiedDiff } from './textDiffEngine';
@@ -30,10 +30,17 @@ export function TextDiffTab({ initialLeft }: TextDiffTabProps) {
     () => (initialLeft !== undefined ? initialLeft : SAMPLE_LEFT),
   );
   const [modified, setModified] = useState(
-    () => (initialLeft !== undefined ? initialLeft : SAMPLE_RIGHT),
+    () => (initialLeft !== undefined ? '' : SAMPLE_RIGHT),
   );
   const [ignoreWhitespace, setIgnoreWhitespace] = useState(false);
   const [ignoreCase, setIgnoreCase] = useState(false);
+
+  useEffect(() => {
+    if (initialLeft !== undefined) {
+      setOriginal(initialLeft);
+      setModified('');
+    }
+  }, [initialLeft]);
 
   const result = useMemo(
     () => computeLineDiff(original, modified, { ignoreWhitespace, ignoreCase }),

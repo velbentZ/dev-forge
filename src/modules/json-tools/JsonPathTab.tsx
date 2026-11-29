@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Search } from 'lucide-react';
 import { CopyButton } from '../../core';
 import { queryJsonString } from './jsonPathEngine';
@@ -24,6 +24,12 @@ const PRESET_QUERIES = [
 export function JsonPathTab({ initialInput }: { initialInput?: string }) {
   const [jsonText, setJsonText] = useState(initialInput ?? SAMPLE_DATA);
   const [expression, setExpression] = useState('$.store.books[*].title');
+
+  useEffect(() => {
+    if (initialInput !== undefined) {
+      setJsonText(initialInput);
+    }
+  }, [initialInput]);
 
   const queryResult = useMemo(() => {
     if (!jsonText.trim() || !expression.trim()) return null;

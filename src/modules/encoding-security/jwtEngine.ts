@@ -103,14 +103,17 @@ function buildTimeClaim(
     isWarning = diffSeconds > 60;
   }
 
+  const date = new Date(ms);
+  const isValidDate = !Number.isNaN(date.getTime());
+
   return {
     claim,
     label,
     unixSeconds,
-    iso: new Date(ms).toISOString(),
-    local: formatLocalTimestamp(ms),
+    iso: isValidDate ? date.toISOString() : '超出日期范围',
+    local: isValidDate ? formatLocalTimestamp(ms) : '超出日期范围',
     relative,
-    isWarning,
+    isWarning: isWarning || !isValidDate,
   };
 }
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Eye, EyeOff, Lock, RotateCcw, Save } from 'lucide-react';
 import type { AiProviderConfig } from './aiTypes';
 
@@ -13,23 +13,51 @@ export function AiSettingsPanel({
   onSave,
   onClear,
 }: AiSettingsPanelProps) {
+  const baseId = useId();
+  const baseUrlId = `${baseId}-base-url`;
+  const apiKeyId = `${baseId}-api-key`;
+  const modelId = `${baseId}-model`;
+
   const [baseUrl, setBaseUrl] = useState(config.baseUrl);
   const [apiKey, setApiKey] = useState(config.apiKey);
   const [model, setModel] = useState(config.model);
   const [showKey, setShowKey] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  // Sync draft inputs if config changes externally (e.g., cleared in drawer/page)
+  useEffect(() => {
+    setBaseUrl(config.baseUrl);
+    setApiKey(config.apiKey);
+    setModel(config.model);
+  }, [config.baseUrl, config.apiKey, config.model]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     onSave({ baseUrl, apiKey, model });
     setSavedNotice(true);
-    window.setTimeout(() => setSavedNotice(false), 1800);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+    }
+    timerRef.current = window.setTimeout(() => {
+      setSavedNotice(false);
+      timerRef.current = null;
+    }, 1800);
   };
 
   const handleReset = () => {
     setBaseUrl('');
     setApiKey('');
     setModel('');
+    setSavedNotice(false);
     onClear();
   };
 
@@ -59,11 +87,11 @@ export function AiSettingsPanel({
       </div>
 
       <div className="space-y-1">
-        <label htmlFor="df-ai-base-url" className="block font-medium">
+        <label htmlFor={baseUrlId} className="block font-medium">
           Base URL（OpenAI 兼容接口）
         </label>
         <input
-          id="df-ai-base-url"
+          id={baseUrlId}
           type="url"
           value={baseUrl}
           onChange={(e) => setBaseUrl(e.target.value)}
@@ -79,12 +107,12 @@ export function AiSettingsPanel({
       </div>
 
       <div className="space-y-1">
-        <label htmlFor="df-ai-api-key" className="block font-medium">
+        <label htmlFor={apiKeyId} className="block font-medium">
           API Key（仅存本地）
         </label>
         <div className="flex items-center gap-1.5">
           <input
-            id="df-ai-api-key"
+            id={apiKeyId}
             type={showKey ? 'text' : 'password'}
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
@@ -115,11 +143,11 @@ export function AiSettingsPanel({
       </div>
 
       <div className="space-y-1">
-        <label htmlFor="df-ai-model" className="block font-medium">
+        <label htmlFor={modelId} className="block font-medium">
           模型名称（Model）
         </label>
         <input
-          id="df-ai-model"
+          id={modelId}
           type="text"
           value={model}
           onChange={(e) => setModel(e.target.value)}

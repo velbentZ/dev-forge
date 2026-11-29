@@ -3,7 +3,9 @@ import type { ToolPlugin } from '../../core';
 import { Base64UrlTool } from './Base64UrlTool';
 import { detectBase64OrUrlClipboard } from './base64UrlEngine';
 import { HashGenerator } from './HashGenerator';
+import { detectHashClipboard } from './hashEngine';
 import { IdGenerator } from './IdGenerator';
+import { detectIdClipboard } from './idEngine';
 import { JwtInspector } from './JwtInspector';
 import { detectJwtClipboard } from './jwtEngine';
 
@@ -39,6 +41,7 @@ export const hashGeneratorPlugin: ToolPlugin = {
   category: 'encoding',
   icon: Hash,
   keywords: ['hash', 'sha1', 'sha256', 'sha384', 'sha512', 'hmac', 'digest', 'checksum', 'crypto'],
+  detect: detectHashClipboard,
   component: HashGenerator,
 };
 
@@ -50,6 +53,7 @@ export const idGeneratorPlugin: ToolPlugin = {
   category: 'encoding',
   icon: Fingerprint,
   keywords: ['uuid', 'uuidv4', 'uuidv7', 'ulid', 'guid', 'id', 'generator', 'batch'],
+  detect: detectIdClipboard,
   component: IdGenerator,
 };
 

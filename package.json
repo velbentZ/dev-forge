@@ -1,7 +1,7 @@
 {
   "name": "dev-forge",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "type": "module",
   "description": "Local-first, offline-ready developer Swiss Army knife inspired by DevToys & IT-Tools.",
   "scripts": {

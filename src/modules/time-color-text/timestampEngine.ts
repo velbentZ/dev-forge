@@ -141,6 +141,23 @@ export function buildTimestampResult(
   };
 }
 
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const probe = new Date(0);
+  probe.setUTCFullYear(year, month - 1, day);
+  return (
+    probe.getUTCFullYear() === year &&
+    probe.getUTCMonth() === month - 1 &&
+    probe.getUTCDate() === day
+  );
+}
+
+function hasInvalidIsoCalendarDate(text: string): boolean {
+  const m = text.match(/^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/);
+  if (!m) return false;
+  return !isValidCalendarDate(Number(m[1]), Number(m[2]), Number(m[3]));
+}
+
 export function parseTimestampInput(
   rawInput: string,
   unit: TimestampUnit = 'auto',
@@ -169,6 +186,10 @@ export function parseTimestampInput(
 
     const epochMs = resolvedUnit === 'seconds' ? Math.round(num * 1000) : Math.round(num);
     return buildTimestampResult(epochMs, resolvedUnit, nowMs);
+  }
+
+  if (hasInvalidIsoCalendarDate(trimmed)) {
+    return { ok: false, error: '日期不存在（例如 2 月 31 日等无效日历日期）' };
   }
 
   // Normalize "YYYY-MM-DD HH:mm:ss" without timezone to valid ISO-like local parsing
@@ -202,24 +223,32 @@ export function parseDateTimePicker(
   if (!match) {
     return { ok: false, error: '日期时间格式无效' };
   }
-  const [, y, mo, d, h, mi, s = '00'] = match;
-  const epochMs =
-    mode === 'utc'
-      ? Date.UTC(Number(y), Number(mo) - 1, Number(d), Number(h), Number(mi), Number(s))
-      : new Date(
-          Number(y),
-          Number(mo) - 1,
-          Number(d),
-          Number(h),
-          Number(mi),
-          Number(s),
-        ).getTime();
+  const [, yStr, moStr, dStr, hStr, miStr, sStr = '00'] = match;
+  const y = Number(yStr);
+  const mo = Number(moStr);
+  const d = Number(dStr);
+  const h = Number(hStr);
+  const mi = Number(miStr);
+  const s = Number(sStr);
+  if (!isValidCalendarDate(y, mo, d) || h > 23 || mi > 59 || s > 59) {
+    return { ok: false, error: '日期或时间数值超出合法范围' };
+  }
 
-  return buildTimestampResult(epochMs, 'date-string', nowMs);
+  const date = new Date(0);
+  if (mode === 'utc') {
+    date.setUTCFullYear(y, mo - 1, d);
+    date.setUTCHours(h, mi, s, 0);
+  } else {
+    date.setFullYear(y, mo - 1, d);
+    date.setHours(h, mi, s, 0);
+  }
+
+  return buildTimestampResult(date.getTime(), 'date-string', nowMs);
 }
 
 const ISO_8601_STRICT_RE =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?(Z|[+-]\d{2}:?\d{2})$/;
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,6})?(Z|[+-]\d{2}:?\d{2})$/;
+const ISO_DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export function detectTimestampClipboard(text: string): ClipboardMatch | null {
   const trimmed = text.trim();
@@ -241,9 +270,23 @@ export function detectTimestampClipboard(text: string): ClipboardMatch | null {
     }
   }
 
-  // Strict ISO 8601 timestamp
-  if (ISO_8601_STRICT_RE.test(trimmed) && !Number.isNaN(Date.parse(trimmed))) {
+  // Strict ISO 8601 timestamp with real calendar date validation
+  const isoMatch = trimmed.match(ISO_8601_STRICT_RE);
+  if (
+    isoMatch &&
+    isValidCalendarDate(Number(isoMatch[1]), Number(isoMatch[2]), Number(isoMatch[3])) &&
+    !Number.isNaN(Date.parse(trimmed))
+  ) {
     return { score: 86, reason: 'ISO 8601 时间戳' };
+  }
+
+  // ISO date-only YYYY-MM-DD with real calendar date validation
+  const dateOnly = trimmed.match(ISO_DATE_ONLY_RE);
+  if (
+    dateOnly &&
+    isValidCalendarDate(Number(dateOnly[1]), Number(dateOnly[2]), Number(dateOnly[3]))
+  ) {
+    return { score: 80, reason: 'ISO 8601 日期' };
   }
 
   return null;

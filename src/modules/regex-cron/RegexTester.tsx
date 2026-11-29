@@ -18,17 +18,25 @@ import { REGEX_CHEAT_SHEET, REGEX_PRESETS } from './regexPresets';
 
 const DEFAULT_PRESET = REGEX_PRESETS[0];
 
+function normalizeIncomingPattern(raw: string): string {
+  const trimmed = raw.trim();
+  const literal = trimmed.match(/^\/(.+)\/[gimsuy]*$/s);
+  return literal ? literal[1] : trimmed;
+}
+
 export function RegexTester({ initialInput }: ToolComponentProps) {
-  const [pattern, setPattern] = useState<string>(DEFAULT_PRESET.pattern);
-  const [flags, setFlags] = useState<RegexFlag[]>([...DEFAULT_PRESET.flags]);
-  const [testText, setTestText] = useState<string>(
-    initialInput ?? DEFAULT_PRESET.sampleText,
+  const [pattern, setPattern] = useState<string>(() =>
+    initialInput?.trim()
+      ? normalizeIncomingPattern(initialInput)
+      : DEFAULT_PRESET.pattern,
   );
+  const [flags, setFlags] = useState<RegexFlag[]>([...DEFAULT_PRESET.flags]);
+  const [testText, setTestText] = useState<string>(DEFAULT_PRESET.sampleText);
   const [showCheatSheet, setShowCheatSheet] = useState<boolean>(false);
 
   useEffect(() => {
-    if (initialInput !== undefined) {
-      setTestText(initialInput);
+    if (initialInput !== undefined && initialInput.trim()) {
+      setPattern(normalizeIncomingPattern(initialInput));
     }
   }, [initialInput]);
 

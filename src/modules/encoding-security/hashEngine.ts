@@ -166,3 +166,28 @@ export function compareHashes(
     normalizedActual: actualHexNorm,
   };
 }
+
+const HEX_DIGEST_ALGO_BY_LENGTH: Record<number, HashAlgorithm> = {
+  40: 'SHA-1',
+  64: 'SHA-256',
+  96: 'SHA-384',
+  128: 'SHA-512',
+};
+
+export function inferHashAlgorithmByHex(text: string): HashAlgorithm | null {
+  const trimmed = text.trim();
+  if (!trimmed || /[\s#]/.test(trimmed)) return null;
+  if (!/^[0-9a-fA-F]+$/.test(trimmed)) return null;
+  return HEX_DIGEST_ALGO_BY_LENGTH[trimmed.length] ?? null;
+}
+
+export function detectHashClipboard(
+  text: string,
+): { score: number; reason: string } | null {
+  const alg = inferHashAlgorithmByHex(text);
+  if (!alg) return null;
+  return {
+    score: 84,
+    reason: `检测到 ${alg} 十六进制摘要，可打开摘要对比校验`,
+  };
+}

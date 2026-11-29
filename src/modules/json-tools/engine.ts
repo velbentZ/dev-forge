@@ -190,9 +190,64 @@ export function sortJsonValue(value: unknown, direction: Exclude<JsonKeySort, 'n
     } });
 }
 
+const MAX_SAFE_JSON_DEPTH = 500;
+
+function findLossyJsonNumber(input: string): string | null {
+  const tokenRe =
+    /"(?:\\.|[^"\\])*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+  let m: RegExpExecArray | null;
+  while ((m = tokenRe.exec(input)) !== null) {
+    const token = m[0];
+    if (token.startsWith('"')) continue;
+    const num = Number(token);
+    if (!Number.isFinite(num)) {
+      return token;
+    }
+    if (/^-?\d+$/.test(token)) {
+      try {
+        const big = BigInt(token);
+        if (
+          big > BigInt(Number.MAX_SAFE_INTEGER) ||
+          big < BigInt(Number.MIN_SAFE_INTEGER)
+        ) {
+          return token;
+        }
+      } catch {
+        return token;
+      }
+    }
+  }
+  return null;
+}
+
 function transform(input: string, sortKeys: JsonKeySort, indent?: string | number): JsonTransformResult {
   const parsed = parseJsonWithLocation(input);
   if (!parsed.ok) return parsed;
+  if (parsed.stats.maxDepth > MAX_SAFE_JSON_DEPTH) {
+    return {
+      ok: false,
+      error: {
+        message: `JSON 嵌套层级过深（${parsed.stats.maxDepth} 层，超出安全上限 ${MAX_SAFE_JSON_DEPTH} 层）`,
+        line: 1,
+        column: 1,
+        offset: 0,
+        snippet: '',
+      },
+    };
+  }
+  const lossyToken = findLossyJsonNumber(input);
+  if (lossyToken) {
+    return {
+      ok: false,
+      error: {
+        message: `检测到超出 IEEE-754 安全精度或溢出的数字字面量 (${lossyToken})，已阻止有损转换以保护原始数据`,
+        line: 1,
+        column: 1,
+        offset: 0,
+        snippet: lossyToken,
+      },
+    };
+  }
   const value = sortKeys === 'none' ? parsed.value : sortJsonValue(parsed.value, sortKeys);
   return { ok: true, output: JSON.stringify(value, null, indent), stats: parsed.stats };
 }

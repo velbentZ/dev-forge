@@ -80,4 +80,30 @@ describe('AI Helper Module & Drawer Integration', () => {
     await user.click(screen.getByRole('button', { name: '关闭 AI 助手侧边栏' }));
     expect(screen.queryByTestId('ai-helper-drawer')).not.toBeInTheDocument();
   });
+
+  it('synchronizes BYOK credential clearing across simultaneously mounted AI views', async () => {
+    const user = userEvent.setup();
+    render(
+      <div>
+        <AiHelperView />
+        <AiHelperView compact />
+      </div>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /BYOK API 设置/ }));
+    await user.type(screen.getByLabelText(/Base URL/), 'https://api.example.com/v1');
+    await user.type(screen.getByLabelText('API Key（仅存本地）'), 'sk-sync-key');
+    await user.type(screen.getByLabelText(/模型名称/), 'gpt-4o-mini');
+    await user.click(screen.getByRole('button', { name: '保存配置' }));
+
+    // Both page and compact drawer reflect configured state immediately
+    const badges = screen.getAllByTestId('ai-engine-status');
+    expect(badges[0]).toHaveTextContent('BYOK 在线模式');
+    expect(badges[1]).toHaveTextContent('BYOK 在线模式');
+
+    // Clear from first view -> both return to offline engine immediately
+    await user.click(screen.getByRole('button', { name: '清除配置' }));
+    expect(badges[0]).toHaveTextContent('离线模板引擎');
+    expect(badges[1]).toHaveTextContent('离线模板引擎');
+  });
 });

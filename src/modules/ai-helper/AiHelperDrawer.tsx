@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Bot, X } from 'lucide-react';
 import { AiHelperView } from './AiHelperView';
 
@@ -13,10 +13,34 @@ export function AiHelperDrawer({
   onClose,
   onNavigateTool,
 }: AiHelperDrawerProps) {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (open && !wasOpenRef.current) {
+      previousFocusRef.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+      closeButtonRef.current?.focus();
+    } else if (!open && wasOpenRef.current) {
+      const target = previousFocusRef.current;
+      previousFocusRef.current = null;
+      if (target && target.isConnected) {
+        target.focus();
+      }
+    }
+    wasOpenRef.current = open;
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        // Respect topmost modal dialog (e.g., Cmd+K CommandPalette) before closing drawer
+        if (document.querySelector('dialog[open]')) return;
+        event.preventDefault();
         onClose();
       }
     };
@@ -55,6 +79,7 @@ export function AiHelperDrawer({
         </div>
 
         <button
+          ref={closeButtonRef}
           type="button"
           onClick={onClose}
           aria-label="关闭 AI 助手侧边栏"

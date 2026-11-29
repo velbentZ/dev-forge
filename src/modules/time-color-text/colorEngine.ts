@@ -262,12 +262,14 @@ export function calculateWcagContrast(
   const l2 = getRelativeLuminance(background);
   const lighter = Math.max(l1, l2);
   const darker = Math.min(l1, l2);
-  const ratio = roundTo((lighter + 0.05) / (darker + 0.05), 2);
+  const rawRatio = (lighter + 0.05) / (darker + 0.05);
+  const ratio = roundTo(rawRatio, 2);
 
-  const aaNormal = ratio >= 4.5;
-  const aaLarge = ratio >= 3.0;
-  const aaaNormal = ratio >= 7.0;
-  const aaaLarge = ratio >= 4.5;
+  // Grade against exact unrounded WCAG contrast ratio so 4.49989 does not false-pass AA
+  const aaNormal = rawRatio >= 4.5;
+  const aaLarge = rawRatio >= 3.0;
+  const aaaNormal = rawRatio >= 7.0;
+  const aaaLarge = rawRatio >= 4.5;
 
   let grade: WcagContrastResult['grade'] = '不达标';
   if (aaaNormal) grade = 'AAA';
