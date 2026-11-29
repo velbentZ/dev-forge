@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ClipboardPaste,
-  Moon,
-  Search,
-  Sparkles,
-  Star,
-  Sun,
-  X,
-} from 'lucide-react';
+import { Sparkles, X } from 'lucide-react';
 import type { ToolRegistry } from '../registry';
 import {
   getFavorites,
@@ -29,10 +21,18 @@ import type { ClipboardSuggestion, ResolvedTheme, ThemePreference } from '../typ
 import { CommandPalette } from './CommandPalette';
 import { HomeDashboard } from './HomeDashboard';
 import { Sidebar } from './Sidebar';
+import { TopBar } from './TopBar';
+
+export interface RightDrawerContext {
+  open: boolean;
+  onClose: () => void;
+  onNavigateTool: (toolId: string, payload?: string) => void;
+}
 
 interface AppShellProps {
   registry: ToolRegistry;
   headerRightSlot?: React.ReactNode;
+  renderRightDrawer?: (context: RightDrawerContext) => React.ReactNode;
 }
 
 interface ActiveSession {
@@ -41,7 +41,11 @@ interface ActiveSession {
   nonce: number;
 }
 
-export function AppShell({ registry, headerRightSlot }: AppShellProps) {
+export function AppShell({
+  registry,
+  headerRightSlot,
+  renderRightDrawer,
+}: AppShellProps) {
   const tools = useMemo(() => registry.getAll(), [registry]);
 
   const [session, setSession] = useState<ActiveSession | null>(null);
@@ -49,6 +53,7 @@ export function AppShell({ registry, headerRightSlot }: AppShellProps) {
   const [recents, setRecents] = useState<string[]>(() => getRecentTools());
   const [collapsed, setCollapsed] = useState<boolean>(() => getSidebarCollapsed());
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [rightDrawerOpen, setRightDrawerOpen] = useState(false);
 
   const [themePref, setThemePref] = useState<ThemePreference>(() =>
     getStoredThemePreference(),
@@ -63,7 +68,6 @@ export function AppShell({ registry, headerRightSlot }: AppShellProps) {
     suggestions: ClipboardSuggestion[];
   } | null>(null);
 
-  // Sync theme on mount and across tabs/OS changes
   useEffect(() => {
     applyThemePreference(themePref);
   }, [themePref]);
@@ -109,17 +113,29 @@ export function AppShell({ registry, headerRightSlot }: AppShellProps) {
     setThemePref((prev) => computeNextToggledTheme(prev, systemTheme));
   }, [systemTheme]);
 
-  // Global Cmd+K / Ctrl+K command palette trigger
+  // Global Cmd+K / Ctrl+K command palette and Cmd+Shift+A AI drawer shortcuts
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === 'k'
+      ) {
         event.preventDefault();
         setPaletteOpen((prev) => !prev);
+      } else if (
+        renderRightDrawer &&
+        (event.metaKey || event.ctrlKey) &&
+        event.shiftKey &&
+        event.key.toLowerCase() === 'a'
+      ) {
+        event.preventDefault();
+        setRightDrawerOpen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [renderRightDrawer]);
 
   // Global smart clipboard detection when pasting outside text inputs
   useEffect(() => {
@@ -175,113 +191,21 @@ export function AppShell({ registry, headerRightSlot }: AppShellProps) {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Bar */}
-        <header
-          className="flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4"
-          style={{
-            borderColor: 'var(--border-subtle)',
-            backgroundColor: 'var(--bg-surface)',
-          }}
-        >
-          <div className="flex min-w-0 items-center gap-2.5">
-            {activeTool ? (
-              <>
-                <h2 className="truncate text-sm font-semibold">
-                  {activeTool.name}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => handleToggleFavorite(activeTool.id)}
-                  aria-label={isActiveFav ? '取消收藏当前工具' : '收藏当前工具'}
-                  className="rounded-md p-1 cursor-pointer"
-                  style={{
-                    color: isActiveFav ? 'var(--warning)' : 'var(--text-muted)',
-                  }}
-                >
-                  <Star
-                    className={`h-4 w-4 ${isActiveFav ? 'fill-current' : ''}`}
-                  />
-                </button>
-              </>
-            ) : (
-              <span
-                className="text-sm font-medium"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                全部开发者工具
-              </span>
-            )}
-          </div>
+        <TopBar
+          activeTool={activeTool}
+          isActiveFav={isActiveFav}
+          renderedTheme={renderedTheme}
+          themePref={themePref}
+          hasRightDrawer={Boolean(renderRightDrawer)}
+          rightDrawerOpen={rightDrawerOpen}
+          headerRightSlot={headerRightSlot}
+          onToggleFavorite={handleToggleFavorite}
+          onOpenPalette={() => setPaletteOpen(true)}
+          onSmartReadClipboard={handleSmartReadClipboard}
+          onToggleTheme={handleToggleTheme}
+          onToggleRightDrawer={() => setRightDrawerOpen((prev) => !prev)}
+        />
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setPaletteOpen(true)}
-              className="inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs transition-colors cursor-pointer"
-              style={{
-                borderColor: 'var(--border-subtle)',
-                backgroundColor: 'var(--bg-elevated)',
-                color: 'var(--text-secondary)',
-              }}
-            >
-              <Search className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">搜索工具...</span>
-              <kbd
-                className="rounded border px-1 py-0.5 text-[10px] font-mono-code"
-                style={{ borderColor: 'var(--border-strong)' }}
-              >
-                ⌘K
-              </kbd>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleSmartReadClipboard}
-              title="读取剪贴板并智能推荐工具"
-              aria-label="智能识别剪贴板"
-              className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs cursor-pointer"
-              style={{
-                borderColor: 'var(--border-subtle)',
-                backgroundColor: 'var(--bg-elevated)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              <ClipboardPaste className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">智能粘贴</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleToggleTheme}
-              aria-label={
-                renderedTheme === 'dark' ? '切换到浅色主题' : '切换到深色主题'
-              }
-              title={`当前：${
-                themePref === 'system'
-                  ? `跟随系统（${renderedTheme === 'dark' ? '深色' : '浅色'}）`
-                  : renderedTheme === 'dark'
-                    ? '深色'
-                    : '浅色'
-              }`}
-              className="inline-flex items-center justify-center rounded-lg border p-1.5 cursor-pointer"
-              style={{
-                borderColor: 'var(--border-subtle)',
-                backgroundColor: 'var(--bg-elevated)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              {renderedTheme === 'dark' ? (
-                <Sun className="h-4 w-4" />
-              ) : (
-                <Moon className="h-4 w-4" />
-              )}
-            </button>
-
-            {headerRightSlot}
-          </div>
-        </header>
-
-        {/* Smart Clipboard Detection Banner */}
         {clipboardBanner && (
           <div
             role="status"
@@ -327,7 +251,6 @@ export function AppShell({ registry, headerRightSlot }: AppShellProps) {
           </div>
         )}
 
-        {/* Main Workspace */}
         <main className="min-h-0 flex-1 overflow-y-auto">
           {ActiveComponent && activeTool ? (
             <ActiveComponent
@@ -348,6 +271,12 @@ export function AppShell({ registry, headerRightSlot }: AppShellProps) {
           )}
         </main>
       </div>
+
+      {renderRightDrawer?.({
+        open: rightDrawerOpen,
+        onClose: () => setRightDrawerOpen(false),
+        onNavigateTool: (toolId, payload) => handleSelectTool(toolId, payload),
+      })}
 
       <CommandPalette
         open={paletteOpen}

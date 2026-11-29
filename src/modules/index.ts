@@ -1,4 +1,5 @@
 import { ToolRegistry, type ToolPlugin } from '../core';
+import { aiHelperPlugin } from './ai-helper';
 import { encodingSecurityPlugins } from './encoding-security';
 import { jsonWorkbenchPlugin } from './json-tools';
 import { regexCronPlugins } from './regex-cron';
@@ -9,6 +10,7 @@ export const registeredPlugins: readonly ToolPlugin[] = [
   ...encodingSecurityPlugins,
   ...regexCronPlugins,
   ...timeColorTextPlugins,
+  aiHelperPlugin,
 ];
 
 export function createAppRegistry(

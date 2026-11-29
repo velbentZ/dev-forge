@@ -50,7 +50,7 @@ before committing and pushing to `velbentZ/dev-forge`.
   - `text-diff-case`: Line-level text diff viewer + naming convention converter (`camelCase`, `PascalCase`, `snake_case`, `SCREAMING_SNAKE_CASE`, `kebab-case`, `dot.case`, `Title Case`)
   - Unit tests + component tests
 
-- [ ] **M6: Module 5 — Optional AI Helper Sidebar (`src/modules/ai-helper/`)**
+- [x] **M6: Module 5 — Optional AI Helper Sidebar (`src/modules/ai-helper/`)**
   - Docked/slide-over AI Helper panel (`Cmd+Shift+A` / header button)
   - Local-only BYOK OpenAI-compatible API settings (`baseUrl`, `apiKey`, `model` in `localStorage`)
   - Task modes: Generate Regex, Generate Cron, Generate SQL, Generate Mock JSON
