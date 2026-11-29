@@ -1,6 +1,9 @@
 import { ToolRegistry, type ToolPlugin } from '../core';
+import { jsonWorkbenchPlugin } from './json-tools';
 
-export const registeredPlugins: readonly ToolPlugin[] = [];
+export const registeredPlugins: readonly ToolPlugin[] = [
+  jsonWorkbenchPlugin,
+];
 
 export function createAppRegistry(
   plugins: readonly ToolPlugin[] = registeredPlugins,

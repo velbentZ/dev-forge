@@ -19,7 +19,7 @@ before committing and pushing to `velbentZ/dev-forge`.
   - UI Shell (`AppShell.tsx`, `Sidebar.tsx`, `CommandPalette.tsx` with `Cmd+K` & `<dialog closedby="any">`, `HomeDashboard.tsx`, `CopyButton.tsx`)
   - Unit tests + React component/integration tests
 
-- [ ] **M2: Module 1 — JSON Workbench (`src/modules/json-tools/`)**
+- [x] **M2: Module 1 — JSON Workbench (`src/modules/json-tools/`)**
   - Pure engines:
     - `engine.ts`: JSON format (2/4 spaces/tab), minify, recursive key sorting (asc/desc), syntax error line/column + snippet locator
     - `diffEngine.ts`: Structural JSON diff (added, removed, changed, unchanged with JSON path keys & summary stats)
