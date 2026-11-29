@@ -37,7 +37,7 @@ before committing and pushing to `velbentZ/dev-forge`.
   - `id-generator`: UUID v4, UUID v7 (monotonic timestamp), ULID batch generator (1–100) with formatting options
   - Unit tests + component tests
 
-- [ ] **M4: Module 3 — Regex & Cron (`src/modules/regex-cron/`)**
+- [x] **M4: Module 3 — Regex & Cron (`src/modules/regex-cron/`)**
   - `regex-tester`: Live match highlight segments, capture groups & named groups table, flags (`g/i/m/s/u`), quick regex cheat sheet & presets
   - `cron-parser`: Pure-TS Cron parser (5-field standard + optional 6-field with seconds), Chinese semantic explanation (中文语义解析), next 5–10 trigger timestamps calculator, clipboard auto-detect
   - Unit tests + component tests
