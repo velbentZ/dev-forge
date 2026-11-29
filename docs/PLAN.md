@@ -30,7 +30,7 @@ before committing and pushing to `velbentZ/dev-forge`.
 
 ## Phase 2 — Encoding/Security & Regex/Cron
 
-- [ ] **M3: Module 2 — Encoding & Security (`src/modules/encoding-security/`)**
+- [x] **M3: Module 2 — Encoding & Security (`src/modules/encoding-security/`)**
   - `jwt-inspector`: Header & Payload decode, algorithm/claims view, `exp`/`nbf`/`iat` human-readable status & expiry check, clipboard auto-detect
   - `base64-url`: UTF-8 safe Base64 (standard & URL-safe) encode/decode + URL percent encode/decode & query parameter inspector
   - `hash-generator`: Web Crypto API SHA-1 / SHA-256 / SHA-384 / SHA-512 + HMAC-SHA256, Hex/Base64 output, hash comparison matcher
