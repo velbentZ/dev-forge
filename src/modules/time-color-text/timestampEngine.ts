@@ -1,4 +1,4 @@
-import type { ClipboardMatch } from '../../core';
+import type { ClipboardMatch } from '../../core/types';
 
 export type TimestampUnit = 'auto' | 'seconds' | 'milliseconds';
 

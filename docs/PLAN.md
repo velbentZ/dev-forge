@@ -61,3 +61,30 @@ before committing and pushing to `velbentZ/dev-forge`.
   - Full codebase review & audit (file sizes, accessibility, keyboard navigation, dark/light contrast, offline behavior)
   - Complete `README.md` (features overview, screenshots/structure, quickstart, testing, architecture)
   - Final verification gate & push to `velbentZ/dev-forge`
+
+## Phase 4 — AI-First CLI, Built-in MCP Server & Local macOS Desktop App (Electron)
+
+- [x] **M8: AI-First CLI Engine Catalog & `devforge` Command (`src/cli/`)**
+  - Unified tool catalog (`src/cli/catalog.ts`) & domain handlers (`src/cli/handlers/`) reusing all pure-TS engines (JSON format/minify/diff/query, JWT decode, Base64/URL, Hash/HMAC, UUID/ULID, Regex match, Cron parse/next, Timestamp/Timezone, Color/WCAG, Text Diff/Case, Clipboard Auto-Detect)
+  - Structured `--json` output contract (`{ ok, tool, data }` / `{ ok, tool, error: { code, message, details? } }`) + deterministic exit codes (`0` ok, `1` tool/input error, `2` CLI usage error)
+  - Input pipelines: positional args, `--input`, `--file <path>`, and piped `stdin`
+  - Self-describing AI discovery: `devforge tools --json` and `devforge tools <name> --schema`
+  - Standalone bundled ESM CLI executable (`dist-cli/devforge.mjs`) via `esbuild` + `package.json` `bin` entry
+  - Unit tests & real subprocess E2E CLI tests
+
+- [x] **M9: Built-in MCP Stdio Server (`devforge mcp`) (`src/cli/mcp/`)**
+  - Zero-dependency JSON-RPC 2.0 MCP stdio server (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`) sharing the exact `src/cli/catalog.ts` tool definitions and JSON Schemas
+  - `devforge mcp` subcommand + `devforge mcp --print-config` snippet generator for Claude Code / Cursor / Codex / T3 Code
+  - Strict stdout protocol isolation (all logs on stderr) + unit & real stdio subprocess integration tests
+
+- [ ] **M10: Local macOS Desktop App via Electron (`electron/`)**
+  - Electron main process (`electron/main.ts`, `electron/tray.ts`, `electron/menu.ts`, `electron/ipc.ts`) + secure `preload.ts` (`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`)
+  - Native macOS experience: system light/dark sync (`nativeTheme`), menu bar Tray icon with quick actions & smart clipboard jump, global shortcut (`Cmd+Shift+D`) toggle, native clipboard bridge, offline `file://` loading (`base: './'`)
+  - Renderer desktop bridge (`src/core/desktop.ts`) integrated cleanly into `AppShell.tsx` & `theme.ts` (graceful no-op in browser mode)
+  - Generated macOS `.icns` app icon + crisp menu bar template icon from `assets/icon.svg`
+  - Local macOS packaging (`electron-builder`) producing `.app` / `.dmg` in `release/` + unit tests for desktop bridge & IPC helpers
+
+- [ ] **M11: Cross-Surface Review, Documentation & v2.0.0 Release**
+  - Strict review via `codex` / `gpt-6.2-sol` covering CLI contract, MCP stdio compliance, Electron security boundary, and file-size discipline
+  - Update `README.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, and `docs/PROGRESS.md` with macOS Desktop App, CLI, and MCP documentation
+  - Full verification gate (`npm run typecheck && npm test && npm run build && npm run cli:build && npm run desktop:build`), commit & push to `velbentZ/dev-forge`

@@ -44,7 +44,7 @@ export function bytesToHex(bytes: Uint8Array, uppercase = false): string {
   return uppercase ? out.toUpperCase() : out;
 }
 
-function getSubtleCrypto(): SubtleCrypto {
+function getSubtleCrypto() {
   const subtle = globalThis.crypto?.subtle;
   if (!subtle) {
     throw new Error('当前运行环境不支持 Web Crypto API (crypto.subtle)');

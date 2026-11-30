@@ -1,4 +1,4 @@
-import type { ClipboardMatch } from '../../core';
+import type { ClipboardMatch } from '../../core/types';
 import { describeCron, describeCronField } from './cronDescribe';
 
 export type CronFieldKind = 'second' | 'minute' | 'hour' | 'dayOfMonth' | 'month' | 'dayOfWeek';

@@ -1,4 +1,4 @@
-import type { ClipboardMatch } from '../../core';
+import type { ClipboardMatch } from '../../core/types';
 
 const STD_ALPHABET =
   'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';

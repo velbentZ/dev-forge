@@ -1,6 +1,9 @@
 node_modules
 dist
 dist-ssr
+dist-cli
+dist-electron
+release
 *.local
 coverage
 .DS_Store

@@ -4,9 +4,13 @@
   "version": "1.0.0",
   "type": "module",
   "description": "Local-first, offline-ready developer Swiss Army knife inspired by DevToys & IT-Tools.",
+  "bin": {
+    "devforge": "./dist-cli/devforge.mjs"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "cli:build": "node scripts/build-cli.mjs",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "test": "vitest run",

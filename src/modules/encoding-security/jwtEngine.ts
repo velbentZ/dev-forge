@@ -1,4 +1,4 @@
-import type { ClipboardMatch } from '../../core';
+import type { ClipboardMatch } from '../../core/types';
 import { decodeBase64ToUtf8 } from './base64UrlEngine';
 
 export type JwtTimeStatus = 'valid' | 'expired' | 'not-yet-valid' | 'no-expiry';

@@ -1,4 +1,4 @@
-import type { ClipboardMatch } from '../../core';
+import type { ClipboardMatch } from '../../core/types';
 
 export interface RgbaColor {
   r: number; // 0..255 integer
