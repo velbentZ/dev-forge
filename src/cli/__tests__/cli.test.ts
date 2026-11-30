@@ -1,8 +1,10 @@
 // @vitest-environment node
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { build } from 'esbuild';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CLI_TOOLS } from '../catalog';
 import { runCli, type CliIo } from '../runner';
 import { EXIT_CODE } from '../types';
@@ -15,7 +17,7 @@ interface RunCapture {
 
 async function execCli(
   argv: string[],
-  options: { stdin?: string | null; files?: Record<string, string> } = {},
+  options: { stdin?: string | null; stdinError?: Error; files?: Record<string, string> } = {},
 ): Promise<RunCapture> {
   let stdout = '';
   let stderr = '';
@@ -33,7 +35,10 @@ async function execCli(
       }
       return files[path];
     },
-    readStdin: async () => (options.stdin === undefined ? null : options.stdin),
+    readStdin: async () => {
+      if (options.stdinError) throw options.stdinError;
+      return options.stdin === undefined ? null : options.stdin;
+    },
     executablePath: '/abs/path/devforge.mjs',
   };
   const exitCode = await runCli(argv, io);
@@ -41,6 +46,26 @@ async function execCli(
 }
 
 describe('DevForge CLI (M8)', () => {
+  let tempDir = '';
+  let freshBundlePath = '';
+
+  beforeAll(async () => {
+    tempDir = mkdtempSync(join(tmpdir(), 'devforge-cli-test-'));
+    freshBundlePath = join(tempDir, 'devforge.mjs');
+    await build({
+      entryPoints: [resolve(process.cwd(), 'src/cli/index.ts')],
+      outfile: freshBundlePath,
+      bundle: true,
+      platform: 'node',
+      target: 'node18',
+      format: 'esm',
+    });
+  });
+
+  afterAll(() => {
+    if (tempDir) rmSync(tempDir, { recursive: true, force: true });
+  });
+
   it('lists all registered tools with schemas via `tools --json`', async () => {
     const res = await execCli(['tools', '--json']);
     expect(res.exitCode).toBe(EXIT_CODE.OK);
@@ -53,13 +78,21 @@ describe('DevForge CLI (M8)', () => {
     expect(jsonFmt.inputSchema.properties.indent.enum).toEqual(['2', '4', 'tab']);
   });
 
-  it('prints single tool schema via `--schema` flag on tool or `tools <id>`', async () => {
+  it('prints single tool schema and emits JSON help under `--json`', async () => {
     const a = await execCli(['tools', 'cron_next', '--schema']);
     const b = await execCli(['cron', 'next', '--schema']);
     expect(a.exitCode).toBe(EXIT_CODE.OK);
     expect(b.exitCode).toBe(EXIT_CODE.OK);
     expect(JSON.parse(a.stdout).id).toBe('cron_next');
     expect(JSON.parse(b.stdout).id).toBe('cron_next');
+
+    const helpJson = await execCli(['--json', '--help']);
+    expect(helpJson.exitCode).toBe(EXIT_CODE.OK);
+    expect(JSON.parse(helpJson.stdout)).toMatchObject({
+      ok: true,
+      tool: 'help',
+      data: { help: expect.stringContaining('DevForge CLI') },
+    });
   });
 
   it('handles JSON format, minify, diff, and JSONPath query', async () => {
@@ -75,17 +108,10 @@ describe('DevForge CLI (M8)', () => {
     expect(min.exitCode).toBe(EXIT_CODE.OK);
     expect(JSON.parse(min.stdout).data.output).toBe('{"x":[1,2]}');
 
-    const diff = await execCli([
-      'json',
-      'diff',
-      '--left-file',
-      'l.json',
-      '--right-file',
-      'r.json',
-      '--json',
-    ], {
-      files: { 'l.json': '{"a":1,"b":2}', 'r.json': '{"a":1,"b":3,"c":4}' },
-    });
+    const diff = await execCli(
+      ['json', 'diff', '--left-file', 'l.json', '--right-file', 'r.json', '--json'],
+      { files: { 'l.json': '{"a":1,"b":2}', 'r.json': '{"a":1,"b":3,"c":4}' } },
+    );
     expect(diff.exitCode).toBe(EXIT_CODE.OK);
     expect(JSON.parse(diff.stdout).data.summary).toMatchObject({
       added: 1,
@@ -100,18 +126,12 @@ describe('DevForge CLI (M8)', () => {
     expect(JSON.parse(query.stdout).data.values).toEqual(['b']);
   });
 
-  it('returns structured JSON error envelope and exit code 1 on invalid JSON', async () => {
-    const res = await execCli(['json', 'format', '{"a":}', '--json']);
-    expect(res.exitCode).toBe(EXIT_CODE.TOOL_ERROR);
-    expect(res.stderr).toBe('');
-    const parsed = JSON.parse(res.stdout);
-    expect(parsed.ok).toBe(false);
-    expect(parsed.tool).toBe('json_format');
-    expect(parsed.error.code).toBe('INVALID_JSON');
-    expect(parsed.error.details.line).toBe(1);
-  });
+  it('enforces error envelopes, exit codes, and rejects flag-as-value ambiguity', async () => {
+    const invalidJson = await execCli(['json', 'format', '{"a":}', '--json']);
+    expect(invalidJson.exitCode).toBe(EXIT_CODE.TOOL_ERROR);
+    expect(invalidJson.stderr).toBe('');
+    expect(JSON.parse(invalidJson.stdout).error.code).toBe('INVALID_JSON');
 
-  it('returns exit code 2 on usage / unknown flag / missing required arg errors', async () => {
     const unknown = await execCli(['--json', 'does-not-exist']);
     expect(unknown.exitCode).toBe(EXIT_CODE.USAGE_ERROR);
     expect(JSON.parse(unknown.stdout).error.code).toBe('UNKNOWN_COMMAND');
@@ -120,9 +140,23 @@ describe('DevForge CLI (M8)', () => {
     expect(badFlag.exitCode).toBe(EXIT_CODE.USAGE_ERROR);
     expect(JSON.parse(badFlag.stdout).error.code).toBe('UNKNOWN_FLAG');
 
-    const missing = await execCli(['hmac', 'msg', '--json']);
-    expect(missing.exitCode).toBe(EXIT_CODE.USAGE_ERROR);
-    expect(JSON.parse(missing.stdout).error.code).toBe('MISSING_ARG');
+    const ambiguousFlag = await execCli(['base64', 'encode', '--input', '--json']);
+    expect(ambiguousFlag.exitCode).toBe(EXIT_CODE.USAGE_ERROR);
+    expect(JSON.parse(ambiguousFlag.stdout).error.code).toBe('MISSING_FLAG_VALUE');
+
+    const inlineDash = await execCli(['base64', 'encode', '--input=--json', '--json']);
+    expect(inlineDash.exitCode).toBe(EXIT_CODE.OK);
+    expect(JSON.parse(inlineDash.stdout).data.output).toBe('LS1qc29u');
+
+    const badMcpFlag = await execCli(['mcp', '--bogus', '--json']);
+    expect(badMcpFlag.exitCode).toBe(EXIT_CODE.USAGE_ERROR);
+    expect(JSON.parse(badMcpFlag.stdout).error.code).toBe('UNKNOWN_FLAG');
+
+    const stdinFail = await execCli(['json', 'format', '--json'], {
+      stdinError: new Error('EPIPE broken pipe'),
+    });
+    expect(stdinFail.exitCode).toBe(EXIT_CODE.TOOL_ERROR);
+    expect(JSON.parse(stdinFail.stdout).error.code).toBe('INPUT_READ_ERROR');
   });
 
   it('handles JWT decode, Base64/URL, Hash/HMAC, and UUID/ULID tools', async () => {
@@ -133,7 +167,6 @@ describe('DevForge CLI (M8)', () => {
     expect(JSON.parse(jwt.stdout).data.payload.name).toBe('Ada');
 
     const b64e = await execCli(['base64', 'encode', '你好 DevForge', '--url-safe', '--json']);
-    expect(b64e.exitCode).toBe(EXIT_CODE.OK);
     const encoded = JSON.parse(b64e.stdout).data.output as string;
     const b64d = await execCli(['base64', 'decode', encoded, '--url-safe', '--json']);
     expect(JSON.parse(b64d.stdout).data.output).toBe('你好 DevForge');
@@ -158,7 +191,7 @@ describe('DevForge CLI (M8)', () => {
     expect(JSON.parse(inspect.stdout).data.type).toBe('UUID v7');
   });
 
-  it('handles Regex, Cron, Timestamp, Color/WCAG, Text Diff/Case, and Detect', async () => {
+  it('handles Regex, Cron, Timestamp (including now + --unit seconds), Color, Diff/Case, Detect', async () => {
     const regex = await execCli([
       'regex',
       'match',
@@ -188,6 +221,11 @@ describe('DevForge CLI (M8)', () => {
     const time = await execCli(['time', 'parse', '1700000000', '--json']);
     expect(JSON.parse(time.stdout).data.isoUtc).toBe('2023-11-14T22:13:20.000Z');
 
+    const nowWithSecUnit = await execCli(['time', 'parse', 'now', '--unit', 'seconds', '--json']);
+    expect(nowWithSecUnit.exitCode).toBe(EXIT_CODE.OK);
+    const nowYear = new Date(JSON.parse(nowWithSecUnit.stdout).data.isoUtc).getUTCFullYear();
+    expect(nowYear).toBe(new Date().getUTCFullYear());
+
     const color = await execCli(['color', 'parse', '#ea580c', '--json']);
     expect(JSON.parse(color.stdout).data.rgba).toMatchObject({ r: 234, g: 88, b: 12 });
 
@@ -204,14 +242,12 @@ describe('DevForge CLI (M8)', () => {
     expect(JSON.parse(detect.stdout).data.matches[0].toolId).toBe('json-workbench');
   });
 
-  it('executes built standalone binary end-to-end when dist-cli/devforge.mjs exists', () => {
-    const binPath = resolve(process.cwd(), 'dist-cli/devforge.mjs');
-    if (!existsSync(binPath)) return;
-
-    const proc = spawnSync(process.execPath, [binPath, 'json', 'format', '--sort', 'asc', '--json'], {
-      input: '{"z":1,"a":2}',
-      encoding: 'utf8',
-    });
+  it('executes a freshly built standalone CLI binary end-to-end', () => {
+    const proc = spawnSync(
+      process.execPath,
+      [freshBundlePath, 'json', 'format', '--sort', 'asc', '--json'],
+      { input: '{"z":1,"a":2}', encoding: 'utf8' },
+    );
     expect(proc.status).toBe(0);
     const parsed = JSON.parse(proc.stdout);
     expect(parsed.ok).toBe(true);

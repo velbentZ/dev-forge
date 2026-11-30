@@ -95,3 +95,33 @@ export interface ToolPlugin {
 
 - **Precision Developer Workbench**: High-contrast, low-glare slate/zinc surfaces with crisp 1px borders, warm orange-amber (`#ea580c` / `#fb923c`, matching `assets/icon.svg`) brand accent, monospace code editors (`ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`), subtle elevation, and zero visual clutter.
 - Keyboard-first UX: `Cmd/Ctrl+K` for command palette, instant copy feedback, clear inline error badges with exact line/column numbers.
+
+## 5. Multi-Surface Architecture (Phase 4: CLI + MCP + Electron Desktop)
+
+All 5 tool modules isolate their deterministic algorithms in zero-DOM `*Engine.ts` files, enabling three first-class local surfaces powered by a single source of truth:
+
+```text
+Pure TS Engines (src/modules/*/*Engine.ts)
+ ├── Web Workbench (Vite + React 19 + Tailwind v4 -> dist/)
+ ├── AI-First CLI & MCP Server (src/cli/ -> dist-cli/devforge.mjs)
+ │    ├── CLI runner (`devforge <cmd> --json`, stdin/file pipelines, `devforge tools --json`)
+ │    └── Built-in MCP stdio server (`devforge mcp`, JSON-RPC 2.0 `tools/list` & `tools/call`)
+ └── macOS Desktop App (electron/ -> dist-electron/{main,preload}.cjs -> release/DevForge*.dmg)
+      ├── Isolated preload bridge (`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`)
+      ├── System light/dark sync (`nativeTheme` <-> `src/core/theme.ts`)
+      ├── Menu bar Tray + global shortcut (`Cmd+Shift+D`) + smart clipboard auto-jump
+      └── Ships bundled CLI/MCP executable inside `Contents/Resources/cli/devforge.mjs`
+```
+
+### CLI & MCP Contract
+- **Structured JSON Envelope (`--json`)**:
+  - Success (exit `0`): `{ "ok": true, "tool": "<id>", "data": ... }`
+  - Tool/input error (exit `1`): `{ "ok": false, "tool": "<id>", "error": { "code": "...", "message": "...", "details"?: ... } }`
+  - CLI usage error (exit `2`): same JSON error envelope on `stdout` when `--json` is passed anywhere before `--`.
+- **Schema Single Source of Truth**: Every tool in `src/cli/catalog.ts` declares a JSON Schema (`inputSchema`) shared verbatim by `devforge tools --json`, `--schema`, argument validation, and MCP `tools/list` / `tools/call`.
+- **MCP Stdio Isolation**: `devforge mcp` speaks newline-delimited JSON-RPC 2.0 on `stdin`/`stdout` with zero extraneous stdout logs.
+
+### Electron Security Boundary
+- Renderer runs with `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`.
+- Preload (`electron/preload.ts`) exposes only a minimal typed API (`window.devforgeDesktop`) via `contextBridge` over allowlisted channels in `electron/channels.ts`.
+- Navigation is locked to local `file://` (or `DEVFORGE_DEV_URL` in dev); external `http(s)://` links open via `shell.openExternal`, and `window.open` is denied.

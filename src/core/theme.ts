@@ -1,3 +1,4 @@
+import { getDesktopApi, subscribeDesktopNativeTheme, syncDesktopThemeSource } from './desktop';
 import type { ResolvedTheme, ThemePreference } from './types';
 
 export const THEME_STORAGE_KEY = 'devforge:color-scheme';
@@ -56,6 +57,8 @@ export function applyThemePreference(preference: ThemePreference): void {
   } catch {
     // Apply theme in DOM even when localStorage cannot persist
   }
+
+  syncDesktopThemeSource(preference);
 }
 
 /**
@@ -87,6 +90,9 @@ export function subscribeThemeSync(callbacks: {
 
   const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
   const handleMedia = (event: MediaQueryListEvent) => {
+    // In Electron, overriding nativeTheme.themeSource mutates Chromium's prefers-color-scheme;
+    // ignore forced mutations so toggling back to the real OS theme restores 'system'.
+    if (getDesktopApi() && getStoredThemePreference() !== 'system') return;
     // IMPORTANT: Never retroactively delete a stored override on OS scheme change.
     callbacks.onSystemThemeChange(event.matches ? 'dark' : 'light');
   };
@@ -95,10 +101,15 @@ export function subscribeThemeSync(callbacks: {
     mediaQuery.addEventListener('change', handleMedia);
   }
 
+  const unsubDesktop = subscribeDesktopNativeTheme((resolved) => {
+    callbacks.onSystemThemeChange(resolved);
+  });
+
   return () => {
     window.removeEventListener('storage', handleStorage);
     if (typeof mediaQuery.removeEventListener === 'function') {
       mediaQuery.removeEventListener('change', handleMedia);
     }
+    unsubDesktop();
   };
 }

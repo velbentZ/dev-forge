@@ -30,7 +30,14 @@ function isNegativeNumber(token: string): boolean {
   return /^-\d+(?:\.\d+)?$/.test(token);
 }
 
-function coerceValue(
+function isFlagLikeToken(token: string): boolean {
+  if (token === '--') return true;
+  if (token.startsWith('--') && token.length > 2) return true;
+  if (token.startsWith('-') && token.length > 1 && !isNegativeNumber(token)) return true;
+  return false;
+}
+
+function coerceCliValue(
   key: string,
   raw: string | boolean,
   prop: JsonSchemaProperty,
@@ -86,17 +93,10 @@ export function validateToolArgs(
       return { ok: false, code: 'UNKNOWN_ARG', message: `未知参数: ${key}` };
     }
     if (val === undefined) continue;
-    if (prop.type === 'boolean' && typeof val === 'boolean') {
-      out[key] = val;
-      continue;
+    if (typeof val !== 'string' && typeof val !== 'boolean' && typeof val !== 'number') {
+      return { ok: false, code: 'INVALID_ARG', message: `参数 ${key} 类型无效` };
     }
-    if ((prop.type === 'integer' || prop.type === 'number') && typeof val === 'number') {
-      const check = coerceValue(key, String(val), prop);
-      if (!check.ok) return { ok: false, code: 'INVALID_ARG', message: check.message };
-      out[key] = check.value;
-      continue;
-    }
-    const coerced = coerceValue(key, typeof val === 'boolean' ? val : String(val), prop);
+    const coerced = coerceCliValue(key, typeof val === 'number' ? String(val) : val, prop);
     if (!coerced.ok) {
       return { ok: false, code: 'INVALID_ARG', message: coerced.message };
     }
@@ -111,11 +111,87 @@ export function validateToolArgs(
 
   for (const req of required) {
     if (out[req] === undefined) {
-      return {
-        ok: false,
-        code: 'MISSING_ARG',
-        message: `缺少必需参数: ${req}`,
-      };
+      return { ok: false, code: 'MISSING_ARG', message: `缺少必需参数: ${req}` };
+    }
+  }
+
+  return { ok: true, args: out };
+}
+
+/**
+ * Strict JSON Schema validation for MCP `tools/call` — no implicit string-to-number/boolean coercion.
+ */
+export function validateMcpToolArgs(
+  tool: CliToolDefinition,
+  rawArgs: Record<string, unknown>,
+): { ok: true; args: Record<string, unknown> } | { ok: false; code: string; message: string } {
+  const { properties, required = [] } = tool.inputSchema;
+  const out: Record<string, unknown> = {};
+
+  for (const [key, val] of Object.entries(rawArgs)) {
+    const prop = properties[key];
+    if (!prop) {
+      return { ok: false, code: 'UNKNOWN_ARG', message: `Unknown argument: ${key}` };
+    }
+    if (val === undefined) continue;
+
+    if (prop.type === 'string') {
+      if (typeof val !== 'string') {
+        return { ok: false, code: 'INVALID_ARG', message: `Argument '${key}' must be a string` };
+      }
+      if (prop.enum && !prop.enum.includes(val)) {
+        return {
+          ok: false,
+          code: 'INVALID_ARG',
+          message: `Argument '${key}' must be one of [${prop.enum.join(', ')}]`,
+        };
+      }
+      out[key] = val;
+      continue;
+    }
+
+    if (prop.type === 'boolean') {
+      if (typeof val !== 'boolean') {
+        return { ok: false, code: 'INVALID_ARG', message: `Argument '${key}' must be a boolean` };
+      }
+      out[key] = val;
+      continue;
+    }
+
+    if (prop.type === 'integer' || prop.type === 'number') {
+      if (
+        typeof val !== 'number' ||
+        !Number.isFinite(val) ||
+        (prop.type === 'integer' && !Number.isInteger(val))
+      ) {
+        return {
+          ok: false,
+          code: 'INVALID_ARG',
+          message: `Argument '${key}' must be a valid ${prop.type}`,
+        };
+      }
+      if (prop.minimum !== undefined && val < prop.minimum) {
+        return { ok: false, code: 'INVALID_ARG', message: `Argument '${key}' must be >= ${prop.minimum}` };
+      }
+      if (prop.maximum !== undefined && val > prop.maximum) {
+        return { ok: false, code: 'INVALID_ARG', message: `Argument '${key}' must be <= ${prop.maximum}` };
+      }
+      out[key] = val;
+      continue;
+    }
+
+    return { ok: false, code: 'INVALID_ARG', message: `Unsupported schema type for '${key}'` };
+  }
+
+  for (const [key, prop] of Object.entries(properties)) {
+    if (out[key] === undefined && prop.default !== undefined) {
+      out[key] = prop.default;
+    }
+  }
+
+  for (const req of required) {
+    if (out[req] === undefined) {
+      return { ok: false, code: 'MISSING_ARG', message: `Missing required argument: ${req}` };
     }
   }
 
@@ -174,8 +250,13 @@ export async function parseToolArguments(
         return { ok: false, code: 'UNKNOWN_FLAG', message: `不支持的选项: ${token}`, jsonMode };
       }
       const next = tokens[i + 1];
-      if (next === undefined) {
-        return { ok: false, code: 'MISSING_FLAG_VALUE', message: `选项 ${token} 缺少参数值`, jsonMode };
+      if (next === undefined || isFlagLikeToken(next)) {
+        return {
+          ok: false,
+          code: 'MISSING_FLAG_VALUE',
+          message: `选项 ${token} 缺少参数值（以 '-' 开头的值请使用 --${targetKey}=... 或 -- 传入）`,
+          jsonMode,
+        };
       }
       i += 1;
       if (token === '-f') {
@@ -212,8 +293,13 @@ export async function parseToolArguments(
       const key = kebabToCamel(rawFlag);
       if (fileMap[key]) {
         const filePath = inlineValue ?? tokens[i + 1];
-        if (filePath === undefined) {
-          return { ok: false, code: 'MISSING_FLAG_VALUE', message: `选项 --${rawFlag} 缺少文件路径`, jsonMode };
+        if (filePath === undefined || (inlineValue === undefined && isFlagLikeToken(filePath))) {
+          return {
+            ok: false,
+            code: 'MISSING_FLAG_VALUE',
+            message: `选项 --${rawFlag} 缺少文件路径`,
+            jsonMode,
+          };
         }
         if (inlineValue === undefined) i += 1;
         try {
@@ -236,7 +322,7 @@ export async function parseToolArguments(
 
       if (prop.type === 'boolean') {
         if (inlineValue !== undefined) {
-          const coerced = coerceValue(key, inlineValue, prop);
+          const coerced = coerceCliValue(key, inlineValue, prop);
           if (!coerced.ok) return { ok: false, code: 'INVALID_FLAG_VALUE', message: coerced.message, jsonMode };
           rawArgs[key] = coerced.value;
         } else {
@@ -246,8 +332,13 @@ export async function parseToolArguments(
       }
 
       const val = inlineValue ?? tokens[i + 1];
-      if (val === undefined) {
-        return { ok: false, code: 'MISSING_FLAG_VALUE', message: `选项 --${rawFlag} 缺少参数值`, jsonMode };
+      if (val === undefined || (inlineValue === undefined && isFlagLikeToken(val))) {
+        return {
+          ok: false,
+          code: 'MISSING_FLAG_VALUE',
+          message: `选项 --${rawFlag} 缺少参数值（以 '-' 开头的值请使用 --${rawFlag}=... 传入）`,
+          jsonMode,
+        };
       }
       if (inlineValue === undefined) i += 1;
       rawArgs[key] = val;
@@ -265,7 +356,6 @@ export async function parseToolArguments(
     return { ok: true, args: rawArgs, jsonMode, showHelp, showSchema };
   }
 
-  // Assign positional arguments in order to unset positional slots
   const slots = tool.positionalArgs ?? [];
   let posIdx = 0;
   for (const slot of slots) {
@@ -282,7 +372,6 @@ export async function parseToolArguments(
     };
   }
 
-  // Fallback to piped stdin when primary `input` is supported and not provided
   if (tool.acceptsInput && rawArgs.input === undefined) {
     const stdinText = await options.readStdin();
     if (stdinText !== null) {

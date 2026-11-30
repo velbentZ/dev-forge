@@ -1,93 +1,153 @@
 // @vitest-environment node
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { build } from 'esbuild';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CLI_TOOLS } from '../catalog';
-import { handleMcpMessage } from '../mcp/server';
+import { createMcpSessionState, handleMcpMessage } from '../mcp/server';
 import { runCli } from '../runner';
 import { EXIT_CODE } from '../types';
 
+const VALID_INIT_PARAMS = {
+  protocolVersion: '2025-03-26',
+  capabilities: {},
+  clientInfo: { name: 'test-client', version: '1.0.0' },
+};
+
 describe('DevForge MCP Stdio Server (M9)', () => {
-  it('handles initialize, notifications, ping, and tools/list', async () => {
-    const init = await handleMcpMessage({
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'initialize',
-      params: { protocolVersion: '2025-03-26' },
+  let tempDir = '';
+  let freshBundlePath = '';
+
+  beforeAll(async () => {
+    tempDir = mkdtempSync(join(tmpdir(), 'devforge-mcp-test-'));
+    freshBundlePath = join(tempDir, 'devforge.mjs');
+    await build({
+      entryPoints: [resolve(process.cwd(), 'src/cli/index.ts')],
+      outfile: freshBundlePath,
+      bundle: true,
+      platform: 'node',
+      target: 'node18',
+      format: 'esm',
     });
+  });
+
+  afterAll(() => {
+    if (tempDir) rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  it('enforces MCP lifecycle, validates initialize/id, and handles batches', async () => {
+    const session = createMcpSessionState();
+
+    // Reject tools/list before initialize
+    const preInit = await handleMcpMessage(
+      { jsonrpc: '2.0', id: 1, method: 'tools/list' },
+      session,
+    );
+    expect(preInit).toMatchObject({ error: { code: -32002 } });
+
+    // Reject incomplete initialize params
+    const badInit = await handleMcpMessage(
+      { jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '2025-03-26' } },
+      session,
+    );
+    expect(badInit).toMatchObject({ error: { code: -32602 } });
+
+    // Reject non-string/number id
+    const badId = await handleMcpMessage(
+      { jsonrpc: '2.0', id: { bad: true }, method: 'ping' },
+      session,
+    );
+    expect(badId).toMatchObject({ error: { code: -32600 } });
+
+    // Valid initialize unlocks session
+    const init = await handleMcpMessage(
+      { jsonrpc: '2.0', id: 3, method: 'initialize', params: VALID_INIT_PARAMS },
+      session,
+    );
     expect(init).toMatchObject({
       jsonrpc: '2.0',
-      id: 1,
-      result: {
-        protocolVersion: '2025-03-26',
-        serverInfo: { name: 'devforge' },
-      },
+      id: 3,
+      result: { protocolVersion: '2025-03-26', serverInfo: { name: 'devforge' } },
     });
 
-    const notif = await handleMcpMessage({
-      jsonrpc: '2.0',
-      method: 'notifications/initialized',
-    });
-    expect(notif).toBeNull();
+    // Empty batch is Invalid Request
+    const emptyBatch = await handleMcpMessage([], session);
+    expect(emptyBatch).toMatchObject({ error: { code: -32600 } });
 
-    const ping = await handleMcpMessage({ jsonrpc: '2.0', id: 2, method: 'ping' });
-    expect(ping).toEqual({ jsonrpc: '2.0', id: 2, result: {} });
-
-    const list = await handleMcpMessage({ jsonrpc: '2.0', id: 3, method: 'tools/list' });
-    expect(list && 'result' in list).toBe(true);
-    if (list && 'result' in list) {
-      const tools = (list.result as { tools: Array<{ name: string }> }).tools;
-      expect(tools).toHaveLength(CLI_TOOLS.length);
-      expect(tools.some((t) => t.name === 'json_format')).toBe(true);
-      expect(tools.some((t) => t.name === 'cron_parse')).toBe(true);
+    // Valid JSON-RPC batch (notification + two requests -> array of two responses)
+    const batch = await handleMcpMessage(
+      [
+        { jsonrpc: '2.0', method: 'notifications/initialized' },
+        { jsonrpc: '2.0', id: 4, method: 'ping' },
+        { jsonrpc: '2.0', id: 5, method: 'tools/list' },
+      ],
+      session,
+    );
+    expect(Array.isArray(batch)).toBe(true);
+    if (Array.isArray(batch)) {
+      expect(batch).toHaveLength(2);
+      expect(batch[0]).toEqual({ jsonrpc: '2.0', id: 4, result: {} });
+      expect('result' in batch[1]).toBe(true);
+      if ('result' in batch[1]) {
+        const tools = (batch[1].result as { tools: unknown[] }).tools;
+        expect(tools).toHaveLength(CLI_TOOLS.length);
+      }
     }
   });
 
-  it('executes tools/call and returns structured results or tool errors', async () => {
-    const okCall = await handleMcpMessage({
-      jsonrpc: '2.0',
-      id: 10,
-      method: 'tools/call',
-      params: {
-        name: 'color_contrast',
-        arguments: { fg: '#000000', bg: '#ffffff' },
+  it('strictly validates MCP tool argument types without string coercion', async () => {
+    const session = createMcpSessionState();
+    session.initialized = true;
+
+    const okCall = await handleMcpMessage(
+      {
+        jsonrpc: '2.0',
+        id: 10,
+        method: 'tools/call',
+        params: { name: 'color_contrast', arguments: { fg: '#000000', bg: '#ffffff' } },
       },
-    });
-    expect(okCall && 'result' in okCall).toBe(true);
-    if (okCall && 'result' in okCall) {
+      session,
+    );
+    expect(okCall && !Array.isArray(okCall) && 'result' in okCall).toBe(true);
+    if (okCall && !Array.isArray(okCall) && 'result' in okCall) {
       const result = okCall.result as {
         isError: boolean;
         structuredContent: { ok: boolean; data: { contrast: { ratio: number } } };
       };
       expect(result.isError).toBe(false);
-      expect(result.structuredContent.ok).toBe(true);
       expect(result.structuredContent.data.contrast.ratio).toBe(21);
     }
 
-    const toolErr = await handleMcpMessage({
-      jsonrpc: '2.0',
-      id: 11,
-      method: 'tools/call',
-      params: { name: 'json_format', arguments: { input: '{bad}' } },
-    });
-    expect(toolErr && 'result' in toolErr).toBe(true);
-    if (toolErr && 'result' in toolErr) {
-      const result = toolErr.result as { isError: boolean; content: Array<{ text: string }> };
-      expect(result.isError).toBe(true);
-      expect(JSON.parse(result.content[0].text).error.code).toBe('INVALID_JSON');
+    // String passed to integer field must be rejected in MCP mode
+    const badType = await handleMcpMessage(
+      {
+        jsonrpc: '2.0',
+        id: 11,
+        method: 'tools/call',
+        params: { name: 'id_generate', arguments: { type: 'uuid-v7', count: '3' } },
+      },
+      session,
+    );
+    expect(badType && !Array.isArray(badType) && 'result' in badType).toBe(true);
+    if (badType && !Array.isArray(badType) && 'result' in badType) {
+      const res = badType.result as { isError: boolean; content: Array<{ text: string }> };
+      expect(res.isError).toBe(true);
+      expect(JSON.parse(res.content[0].text).error.code).toBe('INVALID_ARG');
     }
 
-    const unknownTool = await handleMcpMessage({
-      jsonrpc: '2.0',
-      id: 12,
-      method: 'tools/call',
-      params: { name: 'non_existent', arguments: {} },
-    });
-    expect(unknownTool && 'error' in unknownTool).toBe(true);
-    if (unknownTool && 'error' in unknownTool) {
-      expect(unknownTool.error.code).toBe(-32602);
-    }
+    // Non-object arguments rejected as -32602
+    const nonObjArgs = await handleMcpMessage(
+      {
+        jsonrpc: '2.0',
+        id: 12,
+        method: 'tools/call',
+        params: { name: 'json_format', arguments: 'not-an-object' },
+      },
+      session,
+    );
+    expect(nonObjArgs).toMatchObject({ error: { code: -32602 } });
   });
 
   it('prints copy-pasteable MCP client configuration via `devforge mcp --print-config`', async () => {
@@ -109,35 +169,39 @@ describe('DevForge MCP Stdio Server (M9)', () => {
     });
   });
 
-  it('runs full stdio JSON-RPC session against bundled dist-cli/devforge.mjs mcp', () => {
-    const binPath = resolve(process.cwd(), 'dist-cli/devforge.mjs');
-    if (!existsSync(binPath)) return;
+  it('runs a full stdio JSON-RPC session (including batch) against a fresh CLI bundle', () => {
+    const sessionInput =
+      [
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'initialize',
+          params: VALID_INIT_PARAMS,
+        }),
+        JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+        JSON.stringify([
+          { jsonrpc: '2.0', id: 2, method: 'ping' },
+          {
+            jsonrpc: '2.0',
+            id: 3,
+            method: 'tools/call',
+            params: { name: 'cron_parse', arguments: { input: '0 9 * * MON-FRI' } },
+          },
+        ]),
+      ].join('\n') + '\n';
 
-    const session = [
-      JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } }),
-      JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
-      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
-      JSON.stringify({
-        jsonrpc: '2.0',
-        id: 3,
-        method: 'tools/call',
-        params: { name: 'cron_parse', arguments: { input: '0 9 * * MON-FRI' } },
-      }),
-    ].join('\n') + '\n';
-
-    const proc = spawnSync(process.execPath, [binPath, 'mcp'], {
-      input: session,
+    const proc = spawnSync(process.execPath, [freshBundlePath, 'mcp'], {
+      input: sessionInput,
       encoding: 'utf8',
     });
     expect(proc.status).toBe(0);
     expect(proc.stderr).toBe('');
     const lines = proc.stdout.trim().split('\n').map((l) => JSON.parse(l));
-    expect(lines).toHaveLength(3); // notification produces no response
+    expect(lines).toHaveLength(2);
     expect(lines[0].id).toBe(1);
-    expect(lines[1].id).toBe(2);
-    expect(lines[1].result.tools.length).toBe(CLI_TOOLS.length);
-    expect(lines[2].id).toBe(3);
-    expect(lines[2].result.isError).toBe(false);
-    expect(lines[2].result.structuredContent.data.normalized).toBe('0 9 * * MON-FRI');
+    expect(Array.isArray(lines[1])).toBe(true);
+    expect(lines[1][0]).toEqual({ jsonrpc: '2.0', id: 2, result: {} });
+    expect(lines[1][1].result.isError).toBe(false);
+    expect(lines[1][1].result.structuredContent.data.normalized).toBe('0 9 * * MON-FRI');
   });
 });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
+import { getDesktopApi, readClipboardText } from '../desktop';
 import type { ToolRegistry } from '../registry';
 import {
   getFavorites,
@@ -162,7 +163,7 @@ export function AppShell({
 
   const handleSmartReadClipboard = async () => {
     try {
-      const text = await navigator.clipboard.readText();
+      const text = await readClipboardText();
       if (!text.trim()) return;
       const suggestions = registry.detectClipboard(text);
       if (suggestions.length > 0) {
@@ -172,6 +173,39 @@ export function AppShell({
       // Clipboard API permission denied or unavailable
     }
   };
+
+  // Native desktop (Electron) menu/tray/global-shortcut events
+  useEffect(() => {
+    const desktop = getDesktopApi();
+    if (!desktop) return;
+
+    const unsubClipboard = desktop.onSmartClipboard((text) => {
+      if (!text.trim()) return;
+      const suggestions = registry.detectClipboard(text);
+      if (suggestions.length === 0) return;
+      if (suggestions[0].match.score >= 70) {
+        handleSelectTool(suggestions[0].tool.id, text);
+      } else {
+        setClipboardBanner({ text, suggestions: suggestions.slice(0, 3) });
+      }
+    });
+    const unsubPalette = desktop.onOpenCommandPalette(() => {
+      setPaletteOpen(true);
+    });
+    const unsubNavigate = desktop.onNavigateTool((toolId, payload) => {
+      handleSelectTool(toolId, payload);
+    });
+    const unsubThemePref = desktop.onThemePreferenceRequested((pref) => {
+      setThemePref(pref);
+    });
+
+    return () => {
+      unsubClipboard();
+      unsubPalette();
+      unsubNavigate();
+      unsubThemePref();
+    };
+  }, [registry, handleSelectTool]);
 
   const activeTool = session ? registry.getById(session.toolId) ?? null : null;
   const ActiveComponent = activeTool?.component;

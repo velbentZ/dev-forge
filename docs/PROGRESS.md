@@ -3,11 +3,11 @@
 > Checkpoint log for seamless cross-session continuation and release tracking.
 
 ## Current Status
-- **Release**: **v1.0.0 — All Milestones (M0–M7) Complete & Verified**
+- **Release**: **v2.0.0 — Phase 1–4 (M0–M11) Complete & Verified (Web + macOS Electron Desktop + AI-First CLI + Built-in MCP Server)**
 - **Repository**: `https://github.com/velbentZ/dev-forge` (`origin/main`)
-- **Verification Gate**: `npm run typecheck && npm test && npm run build` — **ALL GREEN**
-- **Test Status**: 18 test files, 254 tests passing (Vitest + Testing Library)
-- **File Size Discipline**: All 80 TypeScript/TSX source files strictly <= 366 lines (limit: 400 lines)
+- **Verification Gate**: `npm run typecheck && npm test && npm run desktop:build` — **ALL GREEN**
+- **Test Status**: 22 test files, 270 tests passing (Vitest + Testing Library + fresh-bundle CLI & MCP subprocess E2E)
+- **File Size Discipline**: Every TypeScript/TSX source file strictly <= 388 lines (limit: 400 lines)
 
 ## Completed Milestones
 - [x] **M0: Project Scaffolding, Docs & GitHub Init** (`b93bd18`) — Vite 6 + React 19 + TypeScript + Tailwind CSS v4 + Vitest + Testing Library + `AGENTS.md` + `docs/{ARCHITECTURE,PLAN,PROGRESS}.md` + GitHub repo `velbentZ/dev-forge`.
@@ -23,3 +23,7 @@
   - Complete 11-plugin clipboard detection matrix (`clipboardAndAudit.test.ts`): added SHA hex digest & UUID/ULID detectors with compare/inspect UI destinations, fixed JSON-wrapped URL false positives, supported short padded Base64 & ISO date-only, rejected impossible calendar dates & fragment-only query lookalikes.
   - Engine & contrast hardening: exact unrounded WCAG 2.1 contrast grading, high-contrast `--accent-solid-bg` / `--accent-solid-fg` theme tokens + global `:focus-visible` outline + combobox `aria-activedescendant`, Unicode code-point advancement on zero-width regex matches, out-of-range JWT `exp` date guard, and lossy-number / deep-nesting JSON safety guards.
   - Version bumped to `1.0.0` with all 18 test suites / 254 tests passing and production build clean.
+- [x] **M8: AI-First CLI Engine Catalog & `devforge` Command (`src/cli/`)** (`46ce62b`) — 20 pure-engine CLI tools (`json format/minify/diff/query`, `jwt decode`, `base64/url`, `hash/hmac`, `id generate/inspect`, `regex match`, `cron parse/next`, `time parse`, `color parse/contrast`, `text diff/case`, `detect`), unified `--json` `{ ok, tool, data | error }` envelope & exit codes (`0/1/2`), `stdin`/`--file` pipelines, `devforge tools --json` & `--schema` AI discovery, standalone `dist-cli/devforge.mjs` bundle.
+- [x] **M9: Built-in MCP Stdio Server (`devforge mcp`) (`src/cli/mcp/`)** (`46ce62b`) — Zero-dependency JSON-RPC 2.0 MCP stdio server (`initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call`, JSON-RPC batches, strict schema type validation, lifecycle enforcement), `devforge mcp --print-config` snippet generator, real subprocess stdio E2E tests.
+- [x] **M10: Local macOS Desktop App via Electron (`electron/`)** — Native macOS Electron container (`main.ts`, `preload.ts`, `tray.ts`, `menu.ts`, `windowState.ts`, `channels.ts`) with `contextIsolation: true` / `nodeIntegration: false` / `sandbox: true`, exact entry-URL navigation & redirect guard, IPC sender-frame verification, `nativeTheme` light/dark sync, macOS menu bar Tray icon + `Cmd+Shift+D` global toggle + smart clipboard jump, generated `.icns` + Retina template Tray icons, and `electron-builder` `.app` / `.dmg` packaging shipping bundled `devforge.mjs`.
+- [x] **M11: Cross-Surface Review, Documentation & v2.0.0 Release** — Strict read-only review via `codex` / `gpt-6.2-sol`; resolved all 5 P1 & 5 P2 findings (Electron navigation/IPC sender authorization, MCP JSON-RPC batch & lifecycle + strict non-coercing schema validation, CLI flag-as-value ambiguity rejection, Node 18 `webcrypto` bootstrap, `time parse now --unit seconds`, desktop theme toggle OS-preference preservation, `CopyButton` execCommand check, fresh-bundle E2E tests); updated `README.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, and bumped to `v2.0.0`.

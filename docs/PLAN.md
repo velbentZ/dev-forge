@@ -77,14 +77,14 @@ before committing and pushing to `velbentZ/dev-forge`.
   - `devforge mcp` subcommand + `devforge mcp --print-config` snippet generator for Claude Code / Cursor / Codex / T3 Code
   - Strict stdout protocol isolation (all logs on stderr) + unit & real stdio subprocess integration tests
 
-- [ ] **M10: Local macOS Desktop App via Electron (`electron/`)**
+- [x] **M10: Local macOS Desktop App via Electron (`electron/`)**
   - Electron main process (`electron/main.ts`, `electron/tray.ts`, `electron/menu.ts`, `electron/ipc.ts`) + secure `preload.ts` (`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`)
   - Native macOS experience: system light/dark sync (`nativeTheme`), menu bar Tray icon with quick actions & smart clipboard jump, global shortcut (`Cmd+Shift+D`) toggle, native clipboard bridge, offline `file://` loading (`base: './'`)
   - Renderer desktop bridge (`src/core/desktop.ts`) integrated cleanly into `AppShell.tsx` & `theme.ts` (graceful no-op in browser mode)
   - Generated macOS `.icns` app icon + crisp menu bar template icon from `assets/icon.svg`
   - Local macOS packaging (`electron-builder`) producing `.app` / `.dmg` in `release/` + unit tests for desktop bridge & IPC helpers
 
-- [ ] **M11: Cross-Surface Review, Documentation & v2.0.0 Release**
+- [x] **M11: Cross-Surface Review, Documentation & v2.0.0 Release**
   - Strict review via `codex` / `gpt-6.2-sol` covering CLI contract, MCP stdio compliance, Electron security boundary, and file-size discipline
   - Update `README.md`, `AGENTS.md`, `docs/ARCHITECTURE.md`, and `docs/PROGRESS.md` with macOS Desktop App, CLI, and MCP documentation
   - Full verification gate (`npm run typecheck && npm test && npm run build && npm run cli:build && npm run desktop:build`), commit & push to `velbentZ/dev-forge`

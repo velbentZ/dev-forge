@@ -19,6 +19,7 @@ import {
   formatUnifiedDiff,
 } from '../../modules/time-color-text/textDiffEngine';
 import {
+  buildTimestampResult,
   detectTimestampClipboard,
   parseTimestampInput,
   type TimestampUnit,
@@ -78,10 +79,12 @@ export const timeColorTextCliTools: readonly CliToolDefinition[] = [
     ],
     execute: (args) => {
       const raw = String(args.input ?? 'now').trim();
-      const input = !raw || raw.toLowerCase() === 'now' ? String(Date.now()) : raw;
       const unit: TimestampUnit =
         args.unit === 'seconds' || args.unit === 'milliseconds' ? args.unit : 'auto';
-      const res = parseTimestampInput(input, unit);
+      const res =
+        !raw || raw.toLowerCase() === 'now'
+          ? buildTimestampResult(Date.now(), 'milliseconds')
+          : parseTimestampInput(raw, unit);
       if (!res.ok) return errResult('INVALID_TIMESTAMP', res.error);
       const d = res.data;
       const lines = [

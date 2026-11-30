@@ -44,6 +44,15 @@ function emitError(
   return exitCode;
 }
 
+function emitHelp(io: CliIo, jsonMode: boolean, tool: string, helpText: string): ExitCode {
+  if (jsonMode) {
+    writeJson(io, { ok: true, tool, data: { help: helpText } });
+  } else {
+    io.stdout(`${helpText}\n`);
+  }
+  return EXIT_CODE.OK;
+}
+
 function handleToolsDiscovery(argv: readonly string[], io: CliIo, globalJson: boolean): ExitCode {
   const jsonMode = globalJson || argv.includes('--json');
   const schemaMode = argv.includes('--schema');
@@ -102,11 +111,12 @@ function formatMcpClientConfig(executablePath: string): Record<string, unknown> 
   };
 }
 
+const MCP_ALLOWED_FLAGS = new Set(['--help', '-h', '--print-config', '--json']);
+
 export async function runCli(argv: readonly string[], io: CliIo): Promise<ExitCode> {
   let globalJson = false;
   const cleaned: string[] = [];
 
-  // Pull leading global flags before command name
   let idx = 0;
   while (idx < argv.length) {
     const token = argv[idx];
@@ -120,8 +130,8 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<ExitCo
   cleaned.push(...argv.slice(idx));
 
   if (cleaned.length === 0 || cleaned[0] === '--help' || cleaned[0] === '-h') {
-    io.stdout(`${formatRootHelp(CLI_VERSION)}\n`);
-    return EXIT_CODE.OK;
+    const jsonMode = globalJson || cleaned.includes('--json');
+    return emitHelp(io, jsonMode, 'help', formatRootHelp(CLI_VERSION));
   }
 
   if (cleaned[0] === '--version' || cleaned[0] === '-v') {
@@ -134,24 +144,23 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<ExitCo
   }
 
   if (cleaned[0] === 'help') {
-    const target = cleaned.slice(1);
+    const jsonMode = globalJson || cleaned.includes('--json');
+    const target = cleaned.slice(1).filter((t) => t !== '--json');
     if (target.length === 0) {
-      io.stdout(`${formatRootHelp(CLI_VERSION)}\n`);
-      return EXIT_CODE.OK;
+      return emitHelp(io, jsonMode, 'help', formatRootHelp(CLI_VERSION));
     }
     const found = findToolByQuery(target.join(' '));
     if (!found) {
       return emitError(
         io,
-        globalJson,
+        jsonMode,
         'help',
         'UNKNOWN_COMMAND',
         `未知命令: ${target.join(' ')}`,
         EXIT_CODE.USAGE_ERROR,
       );
     }
-    io.stdout(`${formatToolHelp(found)}\n`);
-    return EXIT_CODE.OK;
+    return emitHelp(io, jsonMode, found.id, formatToolHelp(found));
   }
 
   if (cleaned[0] === 'tools') {
@@ -160,21 +169,33 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<ExitCo
 
   if (cleaned[0] === 'mcp') {
     const rest = cleaned.slice(1);
+    const jsonMode = globalJson || rest.includes('--json');
+    for (const token of rest) {
+      if (!MCP_ALLOWED_FLAGS.has(token)) {
+        return emitError(
+          io,
+          jsonMode,
+          'mcp',
+          'UNKNOWN_FLAG',
+          `mcp 子命令不支持参数: ${token}`,
+          EXIT_CODE.USAGE_ERROR,
+        );
+      }
+    }
     if (rest.includes('--help') || rest.includes('-h')) {
-      io.stdout(
-        [
-          'devforge mcp — Start DevForge built-in MCP stdio server',
-          '',
-          'Options:',
-          '  --print-config   Print copy-pasteable MCP server JSON configuration',
-          '  -h, --help       Show this help message',
-        ].join('\n') + '\n',
-      );
-      return EXIT_CODE.OK;
+      const helpText = [
+        'devforge mcp — Start DevForge built-in MCP stdio server',
+        '',
+        'Options:',
+        '  --print-config   Print copy-pasteable MCP server JSON configuration',
+        '  --json           Wrap --print-config or --help in JSON envelope',
+        '  -h, --help       Show this help message',
+      ].join('\n');
+      return emitHelp(io, jsonMode, 'mcp', helpText);
     }
     if (rest.includes('--print-config')) {
       const cfg = formatMcpClientConfig(io.executablePath ?? 'dist-cli/devforge.mjs');
-      if (globalJson || rest.includes('--json')) {
+      if (jsonMode) {
         writeJson(io, { ok: true, tool: 'mcp', data: cfg });
       } else {
         io.stdout(`${JSON.stringify(cfg, null, 2)}\n`);
@@ -186,7 +207,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<ExitCo
     }
     return emitError(
       io,
-      globalJson || rest.includes('--json'),
+      jsonMode,
       'mcp',
       'MCP_UNAVAILABLE',
       '当前运行环境未挂载 MCP stdio 服务入口',
@@ -207,12 +228,25 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<ExitCo
     );
   }
 
-  const parsed = await parseToolArguments(
-    matched.tool,
-    matched.rest,
-    { readFile: io.readFile, readStdin: io.readStdin },
-    globalJson,
-  );
+  let parsed;
+  try {
+    parsed = await parseToolArguments(
+      matched.tool,
+      matched.rest,
+      { readFile: io.readFile, readStdin: io.readStdin },
+      globalJson,
+    );
+  } catch (err) {
+    const jsonFlagPresent = globalJson || matched.rest.includes('--json');
+    return emitError(
+      io,
+      jsonFlagPresent,
+      matched.tool.id,
+      'INPUT_READ_ERROR',
+      err instanceof Error ? err.message : String(err),
+      EXIT_CODE.TOOL_ERROR,
+    );
+  }
 
   if (!parsed.ok) {
     return emitError(
@@ -236,8 +270,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<ExitCo
   }
 
   if (parsed.showHelp) {
-    io.stdout(`${formatToolHelp(matched.tool)}\n`);
-    return EXIT_CODE.OK;
+    return emitHelp(io, parsed.jsonMode, matched.tool.id, formatToolHelp(matched.tool));
   }
 
   try {

@@ -1,0 +1,39 @@
+appId: com.devforge.app
+productName: DevForge
+copyright: Copyright © 2026 DevForge
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - build/trayTemplate*.png
+  - package.json
+extraResources:
+  - from: dist-cli/devforge.mjs
+    to: cli/devforge.mjs
+  - from: build/trayTemplate.png
+    to: trayTemplate.png
+  - from: build/trayTemplate@2x.png
+    to: trayTemplate@2x.png
+mac:
+  category: public.app-category.developer-tools
+  icon: build/icon.icns
+  identity: null
+  hardenedRuntime: false
+  target:
+    - target: dmg
+      arch:
+        - arm64
+    - target: dir
+      arch:
+        - arm64
+dmg:
+  title: DevForge
+  contents:
+    - x: 130
+      y: 220
+    - x: 410
+      y: 220
+      type: link
+      path: /Applications

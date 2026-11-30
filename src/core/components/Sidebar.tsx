@@ -6,6 +6,7 @@ import {
   Star,
   Wrench,
 } from 'lucide-react';
+import { isDesktopMac } from '../desktop';
 import { TOOL_CATEGORIES, type ToolPlugin } from '../types';
 
 interface SidebarProps {
@@ -29,6 +30,7 @@ export function Sidebar({
   onSelectTool,
   onToggleFavorite,
 }: SidebarProps) {
+  const macDesktop = isDesktopMac();
   const toolMap = new Map(tools.map((t) => [t.id, t]));
   const favoriteTools = favorites
     .map((id) => toolMap.get(id))
@@ -100,16 +102,19 @@ export function Sidebar({
         backgroundColor: 'var(--bg-surface)',
       }}
     >
+      {/* macOS hiddenInset traffic lights safe area */}
+      {macDesktop && <div className="app-drag h-7 shrink-0" aria-hidden="true" />}
+
       {/* Brand header */}
       <div
-        className="flex h-14 items-center justify-between border-b px-3"
+        className={`flex h-14 items-center justify-between border-b px-3 ${macDesktop ? 'app-drag' : ''}`}
         style={{ borderColor: 'var(--border-subtle)' }}
       >
         <button
           type="button"
           onClick={() => onSelectTool(null)}
           aria-label="DevForge 返回工作台首页"
-          className="flex min-w-0 items-center gap-2.5 text-left cursor-pointer"
+          className="app-no-drag flex min-w-0 items-center gap-2.5 text-left cursor-pointer"
         >
           <span
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-bold text-xs shadow-sm"
@@ -137,7 +142,7 @@ export function Sidebar({
           type="button"
           onClick={onToggleCollapsed}
           aria-label={collapsed ? '展开侧边栏' : '收起侧边栏'}
-          className="rounded-md p-1.5 cursor-pointer"
+          className="app-no-drag rounded-md p-1.5 cursor-pointer"
           style={{ color: 'var(--text-secondary)' }}
         >
           {collapsed ? (

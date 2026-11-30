@@ -6,6 +6,7 @@ import {
   Star,
   Sun,
 } from 'lucide-react';
+import { isDesktopMac } from '../desktop';
 import type { ResolvedTheme, ThemePreference, ToolPlugin } from '../types';
 
 interface TopBarProps {
@@ -37,15 +38,17 @@ export function TopBar({
   onToggleTheme,
   onToggleRightDrawer,
 }: TopBarProps) {
+  const macDesktop = isDesktopMac();
+
   return (
     <header
-      className="flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4"
+      className={`flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4 ${macDesktop ? 'app-drag' : ''}`}
       style={{
         borderColor: 'var(--border-subtle)',
         backgroundColor: 'var(--bg-surface)',
       }}
     >
-      <div className="flex min-w-0 items-center gap-2.5">
+      <div className="app-no-drag flex min-w-0 items-center gap-2.5">
         {activeTool ? (
           <>
             <h2 className="truncate text-sm font-semibold">{activeTool.name}</h2>
@@ -71,7 +74,7 @@ export function TopBar({
         )}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="app-no-drag flex items-center gap-2">
         <button
           type="button"
           onClick={onOpenPalette}

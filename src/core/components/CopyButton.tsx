@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
+import { writeClipboardText } from '../desktop';
 
 interface CopyButtonProps {
   text: string;
@@ -25,7 +26,7 @@ export function CopyButton({
   const handleCopy = async () => {
     if (!text || disabled) return;
     try {
-      await navigator.clipboard.writeText(text);
+      await writeClipboardText(text);
       setCopied(true);
     } catch {
       // Fallback for non-secure contexts
@@ -35,9 +36,11 @@ export function CopyButton({
       textarea.style.opacity = '0';
       document.body.appendChild(textarea);
       textarea.select();
-      document.execCommand('copy');
+      const copiedOk = document.execCommand('copy');
       document.body.removeChild(textarea);
-      setCopied(true);
+      if (copiedOk) {
+        setCopied(true);
+      }
     }
   };
 

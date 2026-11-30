@@ -6,9 +6,9 @@
 
 DevForge 灵感源自 [DevToys](https://devtoys.app) 与 [IT-Tools](https://it-tools.tech)，把日常开发中高频使用的编解码、格式化、校验、转换与生成工具，聚合成一个开箱即用的浏览器工作台。项目基于 **Vite 6 + React 19 + TypeScript + Tailwind CSS v4 + Vitest** 构建，所有核心工具完全在客户端运行——**零遥测、零强制外网依赖**，打开即用，断网也能照常工作。
 
-`Vite 6` · `React 19` · `TypeScript 5.8` · `Tailwind CSS v4` · `Vitest 3` · `lucide-react`
+`Vite 6` · `React 19` · `TypeScript 5.8` · `Tailwind CSS v4` · `Vitest 3` · `Electron` · `CLI & MCP`
 
-**5 大模块 · 11 个内置插件 · 纯客户端引擎 · 可选 BYOK AI**
+**5 大模块 · 11 个工作台插件 · 本地 macOS 桌面应用（`.app`/`.dmg`） · AI 友好 CLI（`devforge`） · 内置 MCP Server（`devforge mcp`）**
 
 ---
 
@@ -156,21 +156,116 @@ dev-forge/
 
 ## 快速开始与验证命令
 
-> 环境要求：Node.js 18+（推荐 20 LTS 及以上）与 npm。
+> 环境要求：Node.js 18.18+（推荐 20 LTS 及以上）与 npm。
 
 ```bash
-npm install        # 安装依赖
-npm run dev        # 启动开发服务器（Vite）
-npm run typecheck  # TypeScript 类型检查（app + node 双工程）
-npm test           # 运行单元 / 组件测试（Vitest）
-npm run build      # 生产构建（tsc -b && vite build）
-npm run preview    # 本地预览生产构建
+npm install             # 安装依赖
+npm run dev             # 启动 Web 开发服务器（Vite）
+npm run typecheck       # TypeScript 类型检查（Web + CLI/Electron 双工程）
+npm test                # 运行单元 / 组件 / CLI & MCP 端到端测试（Vitest）
+npm run build           # 生产构建 Web 工作台（dist/）
+npm run cli:build       # 构建独立可执行 CLI & MCP（dist-cli/devforge.mjs）
+npm run desktop:dev     # 本地热重载运行 Electron macOS 桌面应用
+npm run desktop:build   # 构建 Web + CLI + Electron 主进程产物
+npm run desktop:pack    # 生成本地 macOS .app 与 .dmg 安装包（release/）
 ```
 
-每个里程碑提交前的完整验证门禁：
+完整验证门禁：
 
 ```bash
-npm run typecheck && npm test && npm run build
+npm run typecheck && npm test && npm run desktop:build
+```
+
+---
+
+## 本地 macOS 桌面应用（Electron）
+
+DevForge 桌面端基于 Electron 封装现有工作台，100% 离线运行并内置原生 macOS 体验：
+
+- **原生窗口与系统主题同步**：`hiddenInset` 标题栏、记住窗口位置/尺寸，与 macOS 深浅色模式（`nativeTheme`）双向同步。
+- **顶部菜单栏（Tray）常驻与全局快捷键**：
+  - 按 `⌘⇧D`（`CommandOrControl+Shift+D`）随时在任意应用上方一键呼出/隐藏 DevForge。
+  - 点击菜单栏 `DF` 图标可一键「智能识别剪贴板内容」并直接跳转到对应工具，或快速切换工具、切换主题、复制 MCP 配置 JSON。
+- **内置安全边界**：`contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`，限制窗口导航/重定向与 IPC 调用仅允许来自应用主文档帧。
+- **随包分发 CLI / MCP**：打包后的 `DevForge.app/Contents/Resources/cli/devforge.mjs` 内置完整 CLI 与 MCP 服务。
+
+```bash
+# 本地开发运行桌面版
+npm run desktop:dev
+
+# 打包本地 macOS .app 与 .dmg（产物输出到 release/）
+npm run desktop:pack
+```
+
+---
+
+## AI 友好 CLI（`devforge`）与内置 MCP Server（`devforge mcp`）
+
+所有纯 TypeScript 引擎均可脱离浏览器直接由命令行或 AI Agent 调用：
+
+### 安装到全局命令
+
+```bash
+npm run cli:build
+npm link   # 注册全局 `devforge` 命令（或直接运行 `node dist-cli/devforge.mjs`）
+```
+
+### 常用命令示例
+
+```bash
+# 1. AI 自描述发现：列出全部 20 个工具与完整 JSON Schema
+devforge tools --json
+devforge tools cron_next --schema
+
+# 2. JSON 格式化 / 压缩 / Diff / JSONPath（支持 stdin、--file、位置参数）
+echo '{"b":1,"a":2}' | devforge json format --sort asc --json
+devforge json diff --left-file old.json --right-file new.json --json
+echo '{"items":[{"name":"a","price":5},{"name":"b","price":20}]}' | devforge json query '$.items[?(@.price > 10)].name' --json
+
+# 3. 编解码与安全（JWT / Base64 / URL / Hash / HMAC / UUID v7 / ULID）
+devforge jwt decode "<token>" --json
+devforge base64 encode "hello" --url-safe --json
+printf "hello" | devforge hash --algorithm SHA-256 --json
+devforge hmac "payload" --key "secret" --json
+devforge id generate --type uuid-v7 --count 5 --json
+
+# 4. 正则 / Cron / 时间戳 / 颜色 WCAG / 文本 Diff & 命名转换 / 智能识别
+devforge regex match '(?<user>\w+)@(?<host>[\w.]+)' 'ada@devforge.local' --flags gi --json
+devforge cron parse "0 9 * * MON-FRI" --json
+devforge cron next "*/15 * * * *" --count 5 --json
+devforge time parse 1700000000 --json
+devforge color contrast "#ffffff" "#ea580c" --json
+devforge text case "getHTTPResponseCode" --to snake --json
+pbpaste | devforge detect --json
+```
+
+### AI 结构化输出契约（`--json`）
+
+- **成功（退出码 `0`）**：`{ "ok": true, "tool": "<tool_id>", "data": { ... } }`
+- **工具/输入错误（退出码 `1`）**：`{ "ok": false, "tool": "<tool_id>", "error": { "code": "...", "message": "...", "details": ... } }`
+- **参数用法错误（退出码 `2`）**：始终在 `stdout` 输出同等结构的 JSON 错误信封，方便 AI Agent 零解析失败地自动纠错。
+
+### 挂载内置 MCP Server（`devforge mcp`）
+
+`devforge mcp` 启动基于标准输入输出的 JSON-RPC 2.0 MCP Server（支持 MCP `2025-03-26` / `2024-11-05`、`initialize`、`ping`、`tools/list`、`tools/call` 与批量请求），复用同一套纯本地引擎与 JSON Schema。
+
+一键打印可粘贴的客户端配置（适用于 Claude Code / Cursor / Codex / T3 Code 等）：
+
+```bash
+devforge mcp --print-config
+```
+
+输出示例：
+
+```json
+{
+  "mcpServers": {
+    "devforge": {
+      "command": "node",
+      "args": ["/path/to/dev-forge/dist-cli/devforge.mjs", "mcp"]
+    }
+  }
+}
 ```
 
 ---
